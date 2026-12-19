@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Уценка Плюс — техника со скидкой в Ставрополе{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header class="header">
+  <div class="container header-inner">
+    <a href="/" class="logo"><span class="logo-ucenka">УЦЕНКА</span><span class="logo-plus">+</span></a>
+    <form class="search" action="/catalog" method="get">
+      <input type="text" name="q" placeholder="Поиск по каталогу..." value="{{ request.args.get('q', '') }}">
+      <button type="submit">Найти</button>
+    </form>
+    <nav class="nav"><a href="/catalog">Каталог</a><a href="/contacts">Контакты</a></nav>
+    <a href="tel:{{ PHONE_RAW }}" class="phone-link">{{ PHONE }}</a>
+  </div>
+</header>
+<main>{% block content %}{% endblock %}</main>
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-col"><strong>{{ STORE }}</strong><p>{{ ADDRESS }}</p><p>{{ HOURS }}</p></div>
+    <div class="footer-col"><strong>Телефон</strong><a href="tel:{{ PHONE_RAW }}">{{ PHONE }}</a></div>
+    <div class="footer-col"><strong>Доставка и оплата</strong><p>Бесплатная доставка крупногабаритного товара по Ставрополю</p><p>Оплата при получении и проверке</p></div>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

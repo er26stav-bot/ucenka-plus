@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge">ДИСКОНТ-МАГАЗИН • СТАВРОПОЛЬ</div>
+    <h1>Уценённая техника — цены <span>на 15–30% ниже</span> Ozon и Wildberries</h1>
+    <p>Царапины, сколы, потёртости, повреждённая упаковка. Всё работает. <strong>Оплата при получении и проверке.</strong></p>
+    <div class="hero-actions">
+      <a href="/catalog" class="btn btn-primary">Перейти в каталог</a>
+      <a href="tel:{{ PHONE_RAW }}" class="btn btn-ghost">{{ PHONE }}</a>
+    </div>
+  </div>
+</section>
+<section class="advantages">
+  <div class="container advantages-grid">
+    <div class="adv"><div class="adv-icon">🚚</div><h3>Бесплатная доставка</h3><p>Крупногабарит по Ставрополю — бесплатно</p></div>
+    <div class="adv"><div class="adv-icon">💳</div><h3>Оплата при получении</h3><p>Проверяете товар — потом платите</p></div>
+    <div class="adv"><div class="adv-icon">💰</div><h3>Ниже Ozon и WB</h3><p>На 15–30% дешевле маркетплейсов</p></div>
+    <div class="adv"><div class="adv-icon">📍</div><h3>Живой магазин</h3><p>Ставрополь, 50 лет ВЛКСМ, 16/6, цокольный этаж</p></div>
+  </div>
+</section>
+<section class="about-defects">
+  <div class="container">
+    <h2>Что такое «уценка»?</h2>
+    <p>Уценённый товар — это техника с <strong>незначительными дефектами</strong>: царапины, сколы, потёртости, повреждённая или отсутствующая упаковка и другие мелкие повреждения. Вся техника полностью работоспособна. <strong>Точное описание дефекта по каждому товару — по запросу в телефонном режиме или при осмотре.</strong></p>
+  </div>
+</section>
+<section class="categories">
+  <div class="container">
+    <h2>Категории</h2>
+    <div class="cat-grid">
+      {% for c in categories %}
+      <a href="/catalog?category={{ c.slug }}" class="cat-card"><span>{{ c.name }}</span><em>{{ c.products.count() }} шт.</em></a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% if top_deals %}
+<section class="deals">
+  <div class="container">
+    <h2>🔥 Максимальная выгода</h2>
+    <div class="product-grid">
+      {% for p in top_deals %}
+      <a href="/product/{{ p.id }}" class="product-card">
+        <div class="product-image">
+          {% if p.images and p.images|length > 0 %}<img referrerpolicy="no-referrer" src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}
+          {% if p.discount_percent %}<span class="badge-discount">−{{ p.discount_percent }}%</span>{% endif %}
+        </div>
+        <div class="product-info">
+          <div class="product-category">{{ p.category.name }}</div>
+          <h3>{{ p.name }}</h3>
+          <div class="price-row"><span class="price">{{ '%.0f'|format(p.price) }} ₽</span>{% if p.best_marketplace_price %}<span class="price-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</span>{% endif %}</div>
+          {% if p.best_marketplace_price %}<div class="price-note">на Ozon/WB — дешевле на {{ p.discount_percent }}%</div>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}{{ product.name }} — Уценка Плюс{% endblock %}
+{% block content %}
+<div class="container product-page">
+  <div class="product-gallery">
+    {% if product.images and product.images|length > 0 %}
+      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer">
+      {% if product.images|length > 1 %}
+      <div class="thumbs">
+        {% for img in product.images %}
+          <img src="{{ img }}" alt="" referrerpolicy="no-referrer" onclick="document.querySelector('.main-img').src=this.src">
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% else %}
+      <div class="no-image large">Фото по запросу</div>
+    {% endif %}
+  </div>
+  <div class="product-details">
+    <div class="product-category">{{ product.category.name }}</div>
+    <h1>{{ product.name }}</h1>
+    <div class="product-price-block">
+      <div class="price-big">{{ '%.0f'|format(product.price) }} ₽</div>
+      {% if product.best_marketplace_price %}
+        <div class="price-old-big">{{ '%.0f'|format(product.best_marketplace_price) }} ₽ на Ozon/WB</div>
+        <div class="discount-pill">Выгода {{ product.discount_percent }}% — {{ product.discount_rub }} ₽</div>
+      {% endif %}
+    </div>
+    <div class="stock-big">{% if product.quantity > 0 %}✅ В наличии: {{ product.quantity }} шт.{% else %}❌ Нет в наличии{% endif %}</div>
+    <button class="btn btn-primary btn-buy" onclick="openBuyModal({{ product.id }}, '{{ product.name|replace("'", "\\'") }}')">Купить в 1 клик</button>
+    <a href="tel:{{ PHONE_RAW }}" class="btn btn-ghost">Позвонить: {{ PHONE }}</a>
+    <div class="delivery-note">🚚 Бесплатная доставка крупногабаритного товара по Ставрополю.<br>💳 Оплата при получении и проверке.</div>
+    <div class="defect-note"><strong>О дефекте:</strong> {% if product.defect_description %}{{ product.defect_description }}{% else %}Точное описание дефекта — по запросу. Позвоните, и мы расскажем, что именно повреждено у этой модели.{% endif %}</div>
+    {% if product.characteristics %}
+    <details open class="characteristics"><summary>Характеристики</summary>
+      <table>{% for k, v in product.characteristics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>
+    </details>
+    {% endif %}
+  </div>
+</div>
+{% if similar %}
+<section class="container similar">
+  <h2>Похожие товары</h2>
+  <div class="product-grid">
+    {% for p in similar %}
+    <a href="/product/{{ p.id }}" class="product-card">
+      <div class="product-image">{% if p.images and p.images|length > 0 %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" referrerpolicy="no-referrer">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}</div>
+      <div class="product-info"><h3>{{ p.name }}</h3><div class="price">{{ '%.0f'|format(p.price) }} ₽</div></div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<div class="modal" id="buy-modal">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeBuyModal()">×</button>
+    <h2>Купить в 1 клик</h2>
+    <p id="buy-product-name" class="modal-product"></p>
+    <form id="buy-form">
+      <input type="hidden" name="product_id" id="buy-product-id">
+      <label>Ваше имя<input type="text" name="name" required></label>
+      <label>Телефон<input type="tel" name="phone" required placeholder="+7 ___ ___-__-__"></label>
+      <label>Комментарий (необязательно)<textarea name="comment" rows="3"></textarea></label>
+      <button type="submit" class="btn btn-primary">Отправить</button>
+      <div id="buy-result" class="form-result"></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
