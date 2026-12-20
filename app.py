@@ -1,4 +1,7 @@
-import os, re, json, urllib.request
+import os
+import os, re, json, urllib.request, urllib.parse
+from datetime import datetime, timedelta
+import requests
 from flask import Flask, render_template, request, jsonify, Response
 from config import Config
 from models import db, Category, Product, Lead, StockMovement
