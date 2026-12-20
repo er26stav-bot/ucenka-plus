@@ -18,6 +18,38 @@ except Exception as _e:
     print("DB create_all error:", _e)
 
 
+
+def get_db_path():
+    uri = app.config.get('SQLALCHEMY_DATABASE_URI', '')
+    if uri.startswith('sqlite:///'):
+        return uri[len('sqlite:///'):]
+    return os.path.join(os.path.dirname(__file__), 'ucenka.db')
+
+def guess_category(p):
+    try:
+        if p.category and p.category.name and p.category.name != 'Прочее':
+            return p.category.name
+    except Exception:
+        pass
+    n = (p.name or '').lower()
+    rules = [
+        ('посудомоеч', 'Посудомоечные машины'),
+        ('вытяжк', 'Вытяжки'),
+        ('стиральн', 'Стиральные машины'),
+        ('сушильн', 'Сушильные машины'),
+        ('холодильник', 'Холодильники'),
+        ('морозильн', 'Морозильные лари'),
+        ('полотенцесушител', 'Полотенцесушители'),
+        ('раковин', 'Раковины'),
+        ('смесител', 'Смесители'),
+        ('духовой шкаф', 'Духовые шкафы'),
+        ('газовая панел', 'Газовые панели'),
+    ]
+    for k, v in rules:
+        if k in n:
+            return v
+    return 'Прочее'
+
 def slugify(text):
     text = text.lower().strip()
     text = re.sub(r'[^\w\s-]', '', text, flags=re.UNICODE)
@@ -416,7 +448,8 @@ async function loadSummary() {
     document.getElementById('summary').innerHTML =
       `Сегодня продаж: <b>${d.today_qty} шт</b> на <b>${Math.round(d.today_sum)} ₽</b><br>` +
       `7 дней: <b>${d.week_qty} шт</b> на <b>${Math.round(d.week_sum)} ₽</b> · ` +
-      `30 дней: <b>${d.month_qty} шт</b> на <b>${Math.round(d.month_sum)} ₽</b>`;
+      `30 дней: <b>${d.month_qty} шт</b> на <b>${Math.round(d.month_sum)} ₽</b>` +
+      (d.error ? `<br><span style="color:#dc2626">Ошибка: ${d.error}</span>` : '');
   } catch (e) {
     document.getElementById('summary').innerHTML = '<span style="color:#dc2626">Ошибка сводки: ' + e.message + '</span>';
   }
@@ -558,7 +591,7 @@ def api_stock_search():
         out.append({
             'id': p.id, 'name': p.name, 'price': p.price,
             'quantity': p.quantity or 0,
-            'category': p.category.name if p.category else ''
+            'category': guess_category(p)
         })
     return jsonify(out)
 
@@ -635,33 +668,40 @@ def api_stock_history():
 def api_stock_summary():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
-
     try:
-        db.create_all()
-    except Exception:
-        pass
-    now = datetime.utcnow()
-    def calc(delta_days):
-        start = now - timedelta(days=delta_days)
-        rows = StockMovement.query.filter(
-            StockMovement.type == 'sale',
-            StockMovement.created_at >= start
-        ).all()
-        return sum(abs(r.qty or 0) for r in rows), sum((r.amount or 0) for r in rows)
-    t_qty, t_sum = calc(1)
-    w_qty, w_sum = calc(7)
-    m_qty, m_sum = calc(30)
-    return jsonify({
-        'today_qty': t_qty, 'today_sum': t_sum,
-        'week_qty': w_qty, 'week_sum': w_sum,
-        'month_qty': m_qty, 'month_sum': m_sum
-    })
+        try:
+            db.create_all()
+        except Exception:
+            pass
+        now = datetime.utcnow()
+        def calc(delta_days):
+            start = now - timedelta(days=delta_days)
+            rows = StockMovement.query.filter(
+                StockMovement.type == 'sale',
+                StockMovement.created_at >= start
+            ).all()
+            return sum(abs(r.qty or 0) for r in rows), sum((r.amount or 0) for r in rows)
+        t_qty, t_sum = calc(1)
+        w_qty, w_sum = calc(7)
+        m_qty, m_sum = calc(30)
+        return jsonify({
+            'today_qty': t_qty, 'today_sum': t_sum,
+            'week_qty': w_qty, 'week_sum': w_sum,
+            'month_qty': m_qty, 'month_sum': m_sum
+        })
+    except Exception as e:
+        return jsonify({
+            'today_qty': 0, 'today_sum': 0,
+            'week_qty': 0, 'week_sum': 0,
+            'month_qty': 0, 'month_sum': 0,
+            'error': str(e)
+        })
 
 @app.route('/api/backup-telegram', methods=['POST'])
 def api_backup_telegram():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
-    db_path = os.path.join(os.path.dirname(__file__), 'ucenka.db')
+    db_path = get_db_path()
     if not os.path.exists(db_path):
         return jsonify({'ok': False, 'error': 'ucenka.db не найден'})
     res = send_telegram_document(db_path, caption=f'Бэкап базы Уценка Плюс ({datetime.now().strftime("%d.%m.%Y %H:%M")})')
@@ -671,7 +711,7 @@ def api_backup_telegram():
 def stock_backup_db():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
-    db_path = os.path.join(os.path.dirname(__file__), 'ucenka.db')
+    db_path = get_db_path()
     if not os.path.exists(db_path):
         return 'ucenka.db не найден', 404
     with open(db_path, 'rb') as f:
