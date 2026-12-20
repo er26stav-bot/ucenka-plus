@@ -4,12 +4,12 @@
 <div class="container product-page">
   <div class="product-gallery">
     {% if product.images and product.images|length > 0 %}
-      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer" onclick="openPhotoZoom(this.src)" title="Нажмите для увеличения">
-      <div class="zoom-hint">🔍 Нажмите на фото для увеличения</div>
+      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer" data-idx="0" onclick="openPhotoZoom(getCurrentMainIndex())" title="Нажмите для увеличения">
+      <div class="zoom-hint">🔍 Нажмите на фото для увеличения · листайте стрелками или свайпом</div>
       {% if product.images|length > 1 %}
       <div class="thumbs">
         {% for img in product.images %}
-          <img src="{{ img }}" alt="" referrerpolicy="no-referrer" onclick="document.querySelector('.main-img').src=this.src">
+          <img src="{{ img }}" alt="" referrerpolicy="no-referrer" onclick="selectMainPhoto({{ loop.index0 }})" style="cursor:pointer">
         {% endfor %}
       </div>
       {% endif %}
@@ -17,6 +17,7 @@
       <div class="no-image large">Фото по запросу</div>
     {% endif %}
   </div>
+
   <div class="product-details">
     <div class="product-category">{{ product.category.name }}</div>
     <h1>{{ product.name }}</h1>
@@ -28,7 +29,7 @@
       {% endif %}
     </div>
     <div class="stock-big">{% if product.quantity > 0 %}✅ В наличии: {{ product.quantity }} шт.{% else %}❌ Нет в наличии{% endif %}</div>
-    <button class="btn btn-primary btn-buy" onclick="openBuyModal({{ product.id }}, '{{ product.name|replace("'", "\\'") }}')">Купить в 1 клик</button>
+    <button class="btn btn-primary btn-buy" onclick="openBuyModal({{ product.id }}, '{{ product.name|replace("'", "\\\\'") }}')">Купить в 1 клик</button>
     <a href="tel:{{ PHONE_RAW }}" class="btn btn-ghost">Позвонить: {{ PHONE }}</a>
     <div class="delivery-note">🚚 Бесплатная доставка крупногабаритного товара по Ставрополю.<br>💳 Оплата при получении и проверке.</div>
     <div class="defect-note"><strong>О дефекте:</strong> {% if product.defect_description %}{{ product.defect_description }}{% else %}Точное описание дефекта — по запросу. Позвоните, и мы расскажем, что именно повреждено у этой модели.{% endif %}</div>
@@ -39,6 +40,7 @@
     {% endif %}
   </div>
 </div>
+
 {% if similar %}
 <section class="container similar">
   <h2>Похожие товары</h2>
@@ -52,6 +54,7 @@
   </div>
 </section>
 {% endif %}
+
 <div class="modal" id="buy-modal">
   <div class="modal-content">
     <button class="modal-close" onclick="closeBuyModal()">×</button>
@@ -68,29 +71,146 @@
   </div>
 </div>
 
-<div id="zoom-modal" onclick="closePhotoZoom()" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.88);align-items:center;justify-content:center;padding:20px;cursor:zoom-out;">
-  <span onclick="closePhotoZoom()" style="position:absolute;top:12px;right:20px;color:#fff;font-size:42px;font-weight:bold;cursor:pointer;line-height:1;z-index:100000;user-select:none;">&times;</span>
-  <img id="zoom-modal-img" src="" alt="" onclick="event.stopPropagation()" style="max-width:95vw;max-height:92vh;object-fit:contain;border-radius:8px;background:#fff;padding:8px;box-shadow:0 10px 40px rgba(0,0,0,0.5);cursor:default;">
+<!-- Окно увеличения фото -->
+<div id="zoom-modal" onclick="onZoomBackdropClick(event)" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.9);align-items:center;justify-content:center;padding:20px;cursor:zoom-out;user-select:none;">
+  <span onclick="event.stopPropagation(); closePhotoZoom()" style="position:absolute;top:12px;right:20px;color:#fff;font-size:42px;font-weight:bold;cursor:pointer;line-height:1;z-index:100002;">&times;</span>
+  {% if product.images and product.images|length > 1 %}
+  <button id="zoom-prev" type="button" onclick="event.stopPropagation(); prevPhotoZoom()" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:34px;line-height:48px;cursor:pointer;z-index:100002;">&#8249;</button>
+  <button id="zoom-next" type="button" onclick="event.stopPropagation(); nextPhotoZoom()" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;font-size:34px;line-height:48px;cursor:pointer;z-index:100002;">&#8250;</button>
+  {% endif %}
+  <div id="zoom-modal-img" onclick="event.stopPropagation()" style="display:none;width:min(90vw,1100px);height:min(82vh,800px);background-size:contain;background-repeat:no-repeat;background-position:center;cursor:default;"></div>
+  <div id="zoom-modal-error" onclick="event.stopPropagation()" style="display:none;color:#fff;font-size:1.1rem;background:rgba(0,0,0,0.6);padding:16px 24px;border-radius:10px;cursor:default;">Фото временно недоступно</div>
+  <div id="zoom-counter" onclick="event.stopPropagation()" style="position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,0.55);padding:6px 14px;border-radius:20px;font-size:0.9rem;z-index:100002;"></div>
 </div>
+
 <script>
-function openPhotoZoom(src) {
-  if (!src) return;
-  var m = document.getElementById('zoom-modal');
-  var img = document.getElementById('zoom-modal-img');
-  if (!m || !img) return;
-  img.src = src;
-  m.style.display = 'flex';
-  document.body.style.overflow = 'hidden';
+var PRODUCT_IMAGES = {{ (product.images or []) | tojson }}.filter(function(x){ return !!x; });
+var zoomIndex = 0;
+var zoomTouchStartX = 0;
+var zoomTouchStartY = 0;
+
+function getCurrentMainIndex() {
+  if (!PRODUCT_IMAGES || !PRODUCT_IMAGES.length) return 0;
+  var main = document.querySelector('.main-img');
+  if (!main) return 0;
+  var idx = parseInt(main.getAttribute('data-idx') || '', 10);
+  if (!isNaN(idx) && idx >= 0 && idx < PRODUCT_IMAGES.length) return idx;
+  var src = main.getAttribute('src') || '';
+  var found = PRODUCT_IMAGES.indexOf(src);
+  return found >= 0 ? found : 0;
 }
+
+function selectMainPhoto(idx) {
+  if (!PRODUCT_IMAGES || !PRODUCT_IMAGES.length) return;
+  idx = ((idx % PRODUCT_IMAGES.length) + PRODUCT_IMAGES.length) % PRODUCT_IMAGES.length;
+  var main = document.querySelector('.main-img');
+  if (main) {
+    main.src = PRODUCT_IMAGES[idx];
+    main.setAttribute('data-idx', idx);
+  }
+}
+
+function updateZoomView() {
+  var modal = document.getElementById('zoom-modal');
+  var box = document.getElementById('zoom-modal-img');
+  var err = document.getElementById('zoom-modal-error');
+  var counter = document.getElementById('zoom-counter');
+  var prev = document.getElementById('zoom-prev');
+  var next = document.getElementById('zoom-next');
+  if (!modal || !box) return;
+
+  if (!PRODUCT_IMAGES || !PRODUCT_IMAGES.length) {
+    modal.style.display = 'none';
+    return;
+  }
+
+  zoomIndex = ((zoomIndex % PRODUCT_IMAGES.length) + PRODUCT_IMAGES.length) % PRODUCT_IMAGES.length;
+  var src = PRODUCT_IMAGES[zoomIndex];
+
+  if (counter) counter.textContent = (zoomIndex + 1) + ' / ' + PRODUCT_IMAGES.length;
+  if (prev) prev.style.display = PRODUCT_IMAGES.length > 1 ? 'block' : 'none';
+  if (next) next.style.display = PRODUCT_IMAGES.length > 1 ? 'block' : 'none';
+
+  box.style.display = 'block';
+  box.style.backgroundImage = '';
+  if (err) err.style.display = 'none';
+
+  var probe = new Image();
+  probe.referrerPolicy = 'no-referrer';
+  probe.onload = function() {
+    if (PRODUCT_IMAGES[zoomIndex] !== src) return;
+    box.style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
+    if (err) err.style.display = 'none';
+  };
+  probe.onerror = function() {
+    if (PRODUCT_IMAGES[zoomIndex] !== src) return;
+    box.style.display = 'none';
+    if (err) err.style.display = 'block';
+  };
+  probe.src = src;
+
+  if (probe.complete && probe.naturalWidth > 0) {
+    box.style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
+  }
+}
+
+function openPhotoZoom(idx) {
+  if (!PRODUCT_IMAGES || !PRODUCT_IMAGES.length) return;
+  if (typeof idx !== 'number' || isNaN(idx)) idx = getCurrentMainIndex();
+  zoomIndex = idx;
+  var modal = document.getElementById('zoom-modal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  updateZoomView();
+}
+
 function closePhotoZoom() {
-  var m = document.getElementById('zoom-modal');
-  if (!m) return;
-  m.style.display = 'none';
+  var modal = document.getElementById('zoom-modal');
+  if (!modal) return;
+  modal.style.display = 'none';
   document.body.style.overflow = '';
 }
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape') closePhotoZoom();
-});
-</script>
 
+function prevPhotoZoom() {
+  zoomIndex--;
+  updateZoomView();
+}
+
+function nextPhotoZoom() {
+  zoomIndex++;
+  updateZoomView();
+}
+
+function onZoomBackdropClick(e) {
+  if (e.target && e.target.id === 'zoom-modal') closePhotoZoom();
+}
+
+document.addEventListener('keydown', function(e) {
+  var modal = document.getElementById('zoom-modal');
+  if (!modal || modal.style.display !== 'flex') return;
+  if (e.key === 'Escape') closePhotoZoom();
+  else if (e.key === 'ArrowLeft') prevPhotoZoom();
+  else if (e.key === 'ArrowRight') nextPhotoZoom();
+});
+
+(function() {
+  var modal = document.getElementById('zoom-modal');
+  if (!modal) return;
+  modal.addEventListener('touchstart', function(e) {
+    if (!e.touches || !e.touches.length) return;
+    zoomTouchStartX = e.touches[0].clientX;
+    zoomTouchStartY = e.touches[0].clientY;
+  }, {passive: true});
+  modal.addEventListener('touchend', function(e) {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - zoomTouchStartX;
+    var dy = e.changedTouches[0].clientY - zoomTouchStartY;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) nextPhotoZoom();
+      else prevPhotoZoom();
+    }
+  }, {passive: true});
+})();
+</script>
 {% endblock %}
