@@ -4,7 +4,7 @@
 <div class="container product-page">
   <div class="product-gallery">
     {% if product.images and product.images|length > 0 %}
-      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer" onclick="openLightbox(this.src)" title="Нажмите для увеличения">
+      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer" onclick="openPhotoZoom(this.src)" title="Нажмите для увеличения">
       <div class="zoom-hint">🔍 Нажмите на фото для увеличения</div>
       {% if product.images|length > 1 %}
       <div class="thumbs">
@@ -68,9 +68,29 @@
   </div>
 </div>
 
-<div id="lightbox" class="lightbox" onclick="closeLightbox()">
-  <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
-  <img id="lightbox-img" class="lightbox-content" src="" alt="" onclick="event.stopPropagation()">
+<div id="zoom-modal" onclick="closePhotoZoom()" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.88);align-items:center;justify-content:center;padding:20px;cursor:zoom-out;">
+  <span onclick="closePhotoZoom()" style="position:absolute;top:12px;right:20px;color:#fff;font-size:42px;font-weight:bold;cursor:pointer;line-height:1;z-index:100000;user-select:none;">&times;</span>
+  <img id="zoom-modal-img" src="" alt="" onclick="event.stopPropagation()" style="max-width:95vw;max-height:92vh;object-fit:contain;border-radius:8px;background:#fff;padding:8px;box-shadow:0 10px 40px rgba(0,0,0,0.5);cursor:default;">
 </div>
+<script>
+function openPhotoZoom(src) {
+  if (!src) return;
+  var m = document.getElementById('zoom-modal');
+  var img = document.getElementById('zoom-modal-img');
+  if (!m || !img) return;
+  img.src = src;
+  m.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+}
+function closePhotoZoom() {
+  var m = document.getElementById('zoom-modal');
+  if (!m) return;
+  m.style.display = 'none';
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closePhotoZoom();
+});
+</script>
 
 {% endblock %}
