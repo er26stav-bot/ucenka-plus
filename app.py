@@ -82,14 +82,17 @@ def product(pid):
 def contacts():
     return render_template('contacts.html')
 
-def send_telegram(text):
+def send_telegram(text, reply_markup=None):
     token = os.environ.get('TELEGRAM_TOKEN', '').strip()
     chat_id = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
     if not token or not chat_id:
         return {'ok': False, 'error': 'not configured'}
     try:
         url = f'https://api.telegram.org/bot{token}/sendMessage'
-        data = json.dumps({'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML'}).encode('utf-8')
+        payload = {'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML'}
+        if reply_markup:
+            payload['reply_markup'] = reply_markup
+        data = json.dumps(payload).encode('utf-8')
         req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
         with urllib.request.urlopen(req, timeout=6) as resp:
             return {'ok': resp.status == 200, 'status': resp.status}
@@ -118,6 +121,34 @@ def send_ntfy(text):
     except Exception as e:
         return {'ok': False, 'error': str(e), 'topic': topic}
 
+def normalize_phone_digits(phone):
+    d = re.sub(r"\D", "", str(phone or ""))
+    if d.startswith("8") and len(d) == 11:
+        d = "7" + d[1:]
+    if len(d) == 10:
+        d = "7" + d
+    return d
+
+def build_lead_html(lead, prod=None):
+    digits = normalize_phone_digits(lead.phone)
+    wa_text = urllib.parse.quote(f"Здравствуйте, {lead.name}! Это магазин Уценка Плюс по поводу вашей заявки на сайте.")
+    lines = [
+        '<b>НОВАЯ ЗАЯВКА С САЙТА «Уценка Плюс»</b>',
+        f'Имя: <b>{lead.name}</b>',
+        f'Телефон: <a href="tel:+{digits}">+{digits}</a>',
+    ]
+    if prod:
+        lines.append(f'Товар: <b>{prod.name}</b> — {int(prod.price)} руб.')
+    if lead.comment:
+        lines.append(f'Комментарий: {lead.comment}')
+    lines.append(f'<a href="https://wa.me/{digits}?text={wa_text}">💬 Написать в WhatsApp</a>')
+    markup = {
+        "inline_keyboard": [[
+            {"text": "💬 WhatsApp", "url": f"https://wa.me/{digits}?text={wa_text}"}
+        ]]
+    }
+    return "\n".join(lines), markup
+
 def build_lead_text(lead, prod=None):
     lines = [
         'НОВАЯ ЗАЯВКА С САЙТА «Уценка Плюс»',
@@ -143,9 +174,9 @@ def api_lead():
 
     prod = db.session.get(Product, lead.product_id) if lead.product_id else None
     text_plain = build_lead_text(lead, prod)
-    text_html = f"<b>{text_plain.splitlines()[0]}</b>\n" + "\n".join(text_plain.splitlines()[1:])
+    text_html, markup = build_lead_html(lead, prod)
 
-    tg_res = send_telegram(text_html)
+    tg_res = send_telegram(text_html, reply_markup=markup)
     nt_res = send_ntfy(text_plain)
 
     print('\n' + text_plain + '\n', flush=True)
@@ -183,8 +214,22 @@ def api_leads_list():
             'comment': l.comment or '',
             'product': prod.name if prod else '',
             'price': prod.price if prod else 0,
+            'status': l.status or 'new',
+            'digits': normalize_phone_digits(l.phone),
         })
     return jsonify(out)
+
+@app.route('/api/lead-status', methods=['POST'])
+def api_lead_status():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    data = request.get_json(silent=True) or {}
+    lead = db.session.get(Lead, int(data.get('id', 0)))
+    if not lead:
+        return jsonify({'ok': False})
+    lead.status = 'done' if data.get('status') == 'done' else 'new'
+    db.session.commit()
+    return jsonify({'ok': True, 'status': lead.status})
 
 @app.route('/leads-panel')
 def leads_panel():
@@ -227,6 +272,13 @@ function beep() {
   o.connect(g); g.connect(audioCtx.destination);
   o.start(); setTimeout(() => o.stop(), 250);
 }
+async function markDone(id) {
+  await fetch('/api/lead-status', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({id, status: 'done'})
+  });
+  load();
+}
 async function load() {
   const r = await fetch('/api/leads-list');
   const data = await r.json();
@@ -236,13 +288,19 @@ async function load() {
   }
   const box = document.getElementById('list');
   if (!data.length) { box.innerHTML = '<p>Заявок пока нет</p>'; return; }
+  const wa = (d) => `https://wa.me/${d}?text=${encodeURIComponent('Здравствуйте! Это магазин «Уценка Плюс» по поводу вашей заявки на сайте.')}`;
   box.innerHTML = data.map(x => `
-    <div class="card">
+    <div class="card" style="${x.status === 'done' ? 'opacity:.65;border-left-color:#16a34a' : ''}">
       <div class="phone">${x.phone}</div>
-      <div><b>${x.name}</b></div>
+      <div><b>${x.name}</b> ${x.status === 'done' ? '✅' : ''}</div>
       <div class="meta">${x.created_at}</div>
       <div class="meta">Товар: ${x.product || '-'} ${x.price ? '(' + Math.round(x.price) + ' руб.)' : ''}</div>
       ${x.comment ? `<div class="meta">Комментарий: ${x.comment}</div>` : ''}
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+        <a class="btn" style="text-decoration:none" href="tel:+${x.digits}">📞 Позвонить</a>
+        <a class="btn" style="text-decoration:none;background:#25D366" target="_blank" href="${wa(x.digits)}">💬 WhatsApp</a>
+        ${x.status !== 'done' ? `<button class="btn" style="background:#16a34a" onclick="markDone(${x.id})">✅ Обработан</button>` : ''}
+      </div>
     </div>`).join('');
 }
 load();
