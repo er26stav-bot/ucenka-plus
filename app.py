@@ -393,6 +393,7 @@ body{font-family:system-ui,sans-serif;background:#f4f5f7;margin:0;padding:10px 1
 <script>
 let currentOp = null;
 let currentProduct = null;
+let productsMap = {};
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -408,40 +409,50 @@ function debounceSearch() {
 }
 
 async function loadSummary() {
-  const r = await fetch('/api/stock/summary');
-  const d = await r.json();
-  document.getElementById('summary').innerHTML =
-    `Сегодня продаж: <b>${d.today_qty} шт</b> на <b>${Math.round(d.today_sum)} ₽</b><br>` +
-    `7 дней: <b>${d.week_qty} шт</b> на <b>${Math.round(d.week_sum)} ₽</b> · ` +
-    `30 дней: <b>${d.month_qty} шт</b> на <b>${Math.round(d.month_sum)} ₽</b>`;
+  try {
+    const r = await fetch('/api/stock/summary');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    document.getElementById('summary').innerHTML =
+      `Сегодня продаж: <b>${d.today_qty} шт</b> на <b>${Math.round(d.today_sum)} ₽</b><br>` +
+      `7 дней: <b>${d.week_qty} шт</b> на <b>${Math.round(d.week_sum)} ₽</b> · ` +
+      `30 дней: <b>${d.month_qty} шт</b> на <b>${Math.round(d.month_sum)} ₽</b>`;
+  } catch (e) {
+    document.getElementById('summary').innerHTML = '<span style="color:#dc2626">Ошибка сводки: ' + e.message + '</span>';
+  }
 }
 
 async function loadList() {
-  const q = document.getElementById('q').value.trim();
-  const r = await fetch('/api/stock/search?q=' + encodeURIComponent(q));
-  const items = await r.json();
-  const box = document.getElementById('list');
-  if (!items.length) { box.innerHTML = '<p style="color:#666">Ничего не найдено</p>'; return; }
-  box.innerHTML = items.map(p => `
-    <div class="card">
-      <div class="meta">${p.category || ''}</div>
-      <h3>${p.name}</h3>
-      <div class="meta">Цена: <b>${Math.round(p.price)} ₽</b> · Остаток: <span class="qty">${p.quantity} шт.</span></div>
-      <div class="actions">
-        <button class="btn btn-red" onclick="openOp('sale', ${p.id}, '${escapeAttr(p.name)}', ${p.price})">−1 Продажа</button>
-        <button class="btn btn-green" onclick="openOp('in', ${p.id}, '${escapeAttr(p.name)}', 0)">+ Приход</button>
-        <button class="btn btn-gray" onclick="openOp('adjust', ${p.id}, '${escapeAttr(p.name)}', 0)">Корректировка</button>
-      </div>
-    </div>`).join('');
+  try {
+    const q = document.getElementById('q').value.trim();
+    const r = await fetch('/api/stock/search?q=' + encodeURIComponent(q));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const items = await r.json();
+    productsMap = {};
+    items.forEach(p => { productsMap[p.id] = p; });
+    const box = document.getElementById('list');
+    if (!items.length) { box.innerHTML = '<p style="color:#666">Ничего не найдено</p>'; return; }
+    box.innerHTML = items.map(p => `
+      <div class="card">
+        <div class="meta">${p.category || ''}</div>
+        <h3>${p.name}</h3>
+        <div class="meta">Цена: <b>${Math.round(p.price)} ₽</b> · Остаток: <span class="qty">${p.quantity} шт.</span></div>
+        <div class="actions">
+          <button class="btn btn-red" onclick="openOp('sale', ${p.id})">−1 Продажа</button>
+          <button class="btn btn-green" onclick="openOp('in', ${p.id})">+ Приход</button>
+          <button class="btn btn-gray" onclick="openOp('adjust', ${p.id})">Корректировка</button>
+        </div>
+      </div>`).join('');
+  } catch (e) {
+    document.getElementById('list').innerHTML = '<p style="color:#dc2626">Ошибка загрузки: ' + e.message + '</p>';
+  }
 }
 
-function escapeAttr(s) {
-  return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
-}
-
-function openOp(type, id, name, price) {
-  currentOp = type;
-  currentProduct = id;
+function openOp(type, id) {
+  const p = productsMap[id];
+  if (!p) return;
+  const name = p.name;
+  const price = p.price;
   const titles = {sale: 'Продажа', 'in': 'Приход товара', adjust: 'Корректировка остатка'};
   document.getElementById('op-title').textContent = titles[type] || 'Операция';
   document.getElementById('op-product').textContent = name;
@@ -533,6 +544,11 @@ load();
 def api_stock_search():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+
+    try:
+        db.create_all()
+    except Exception:
+        pass
     q = (request.args.get('q') or '').strip().lower().replace('ё', 'е')
     products = Product.query.order_by(Product.name).all()
     if q:
@@ -550,6 +566,11 @@ def api_stock_search():
 def api_stock_action():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+
+    try:
+        db.create_all()
+    except Exception:
+        pass
     data = request.get_json(silent=True) or {}
     p = db.session.get(Product, int(data.get('product_id', 0)))
     if not p:
@@ -591,6 +612,11 @@ def api_stock_action():
 def api_stock_history():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+
+    try:
+        db.create_all()
+    except Exception:
+        pass
     mvs = StockMovement.query.order_by(StockMovement.id.desc()).limit(200).all()
     out = []
     for m in mvs:
@@ -609,6 +635,11 @@ def api_stock_history():
 def api_stock_summary():
     if not check_admin():
         return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+
+    try:
+        db.create_all()
+    except Exception:
+        pass
     now = datetime.utcnow()
     def calc(delta_days):
         start = now - timedelta(days=delta_days)
