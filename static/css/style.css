@@ -176,3 +176,88 @@ a { color: inherit; text-decoration: none; }
   .price-row { flex-direction: column; gap: 0.1rem; }
   .nav { display: none; }
 }
+
+/* --- Увеличение фото (Lightbox) --- */
+.main-img {
+    cursor: zoom-in;
+    transition: opacity 0.2s;
+}
+.main-img:hover {
+    opacity: 0.92;
+}
+.zoom-hint {
+    font-size: 0.8rem;
+    color: #6b7280;
+    margin-top: 6px;
+    text-align: center;
+}
+.lightbox {
+    display: none;
+    position: fixed;
+    z-index: 9999;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    cursor: zoom-out;
+}
+.lightbox.open {
+    display: flex;
+}
+.lightbox-content {
+    max-width: 95vw;
+    max-height: 92vh;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff;
+    padding: 8px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    cursor: default;
+}
+.lightbox-close {
+    position: absolute;
+    top: 15px;
+    right: 25px;
+    color: #fff;
+    font-size: 42px;
+    font-weight: bold;
+    cursor: pointer;
+    line-height: 1;
+    z-index: 10000;
+    user-select: none;
+}
+
+/* --- Гарантия лучшей цены --- */
+.price-match-hero {
+  margin-top: 1rem;
+  background: #111827;
+  color: #fff;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+}
+.price-match-hero span.badge10 {
+  background: #ff6b00;
+  color: #fff;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  font-weight: 800;
+}
+.price-match-box {
+  background: #ecfdf5;
+  border: 1px solid #86efac;
+  color: #065f46;
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  margin: 0.8rem 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.price-match-box b { color: #047857; }
+.price-match-terms li { margin-bottom: 0.4rem; }
