@@ -1,7 +1,7 @@
 import os, re, json, urllib.request
 from flask import Flask, render_template, request, jsonify, Response
 from config import Config
-from models import db, Category, Product, Lead
+from models import db, Category, Product, Lead, StockMovement
 from flask_admin import Admin
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.theme import Bootstrap4Theme
@@ -9,6 +9,14 @@ from flask_admin.theme import Bootstrap4Theme
 app = Flask(__name__)
 app.config.from_object(Config)
 db.init_app(app)
+
+# AUTO_CREATE_TABLES
+try:
+    with app.app_context():
+        db.create_all()
+except Exception as _e:
+    print("DB create_all error:", _e)
+
 
 def slugify(text):
     text = text.lower().strip()
@@ -307,6 +315,339 @@ load();
 setInterval(load, 7000);
 </script></body></html>"""
     return html
+
+
+def send_telegram_document(file_path, caption='Бэкап базы Уценка Плюс'):
+    token = os.environ.get('TELEGRAM_TOKEN', '').strip()
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
+    if not token or not chat_id:
+        return {'ok': False, 'error': 'not configured'}
+    try:
+        url = f'https://api.telegram.org/bot{token}/sendDocument'
+        with open(file_path, 'rb') as f:
+            files = {'document': (os.path.basename(file_path), f)}
+            data = {'chat_id': chat_id, 'caption': caption}
+            resp = requests.post(url, data=data, files=files, timeout=25)
+        return {'ok': resp.status_code == 200, 'status': resp.status_code}
+    except Exception as e:
+        return {'ok': False, 'error': str(e)}
+
+@app.route('/stock')
+def stock_page():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    html = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Склад — Уценка Плюс</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#f4f5f7;margin:0;padding:10px 10px 90px;color:#111}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap}
+.top h1{font-size:1.2rem;margin:0}
+.btn{background:#ff6b00;color:#fff;border:none;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer;font-size:0.95rem;text-decoration:none;display:inline-block;text-align:center}
+.btn-gray{background:#e5e7eb;color:#111}
+.btn-green{background:#16a34a}
+.btn-red{background:#dc2626}
+.btn-blue{background:#2563eb}
+.search{width:100%;padding:12px;font-size:1rem;border:1px solid #d1d5db;border-radius:10px;margin-bottom:10px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 2px 6px rgba(0,0,0,.06);border-left:5px solid #ff6b00}
+.card h3{margin:0 0 6px;font-size:0.98rem;line-height:1.25}
+.meta{font-size:0.82rem;color:#555;margin-bottom:4px}
+.qty{font-size:1.1rem;font-weight:800;color:#111}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.actions .btn{padding:8px 10px;font-size:0.86rem;flex:1;min-width:90px}
+.summary{background:#fff7ed;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:0.9rem;line-height:1.5}
+.toast{position:fixed;bottom:16px;left:12px;right:12px;background:#111;color:#fff;padding:12px 16px;border-radius:10px;text-align:center;display:none;z-index:9999;font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:12px;z-index:10000}
+.modal-box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:420px}
+.modal-box h3{margin:0 0 10px}
+.modal-box input,.modal-box textarea{width:100%;padding:10px;margin-bottom:8px;border:1px solid #d1d5db;border-radius:8px;font-size:1rem}
+</style></head><body>
+<div class="top">
+  <h1>📦 Склад</h1>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <a class="btn btn-gray" href="/stock/history">Журнал</a>
+    <button class="btn btn-blue" onclick="backupTg()">📤 В Telegram</button>
+    <a class="btn btn-gray" href="/stock/backup-db">📥 Скачать</a>
+  </div>
+</div>
+<div class="summary" id="summary">Загрузка сводки...</div>
+<input class="search" id="q" placeholder="Поиск по названию или модели..." oninput="debounceSearch()">
+<div id="list">Загрузка...</div>
+
+<div class="modal" id="op-modal" onclick="if(event.target===this)closeOp()">
+  <div class="modal-box">
+    <h3 id="op-title">Операция</h3>
+    <div id="op-product" style="font-size:0.9rem;margin-bottom:10px;color:#444"></div>
+    <input type="number" id="op-qty" value="1" min="1">
+    <input type="number" id="op-amount" placeholder="Сумма (₽) — необязательно" step="0.01">
+    <input type="text" id="op-comment" placeholder="Комментарий (необязательно)">
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button class="btn btn-green" style="flex:1" onclick="submitOp()">Подтвердить</button>
+      <button class="btn btn-gray" style="flex:1" onclick="closeOp()">Отмена</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let currentOp = null;
+let currentProduct = null;
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+function debounceSearch() {
+  clearTimeout(window._searchTimer);
+  window._searchTimer = setTimeout(loadList, 250);
+}
+
+async function loadSummary() {
+  const r = await fetch('/api/stock/summary');
+  const d = await r.json();
+  document.getElementById('summary').innerHTML =
+    `Сегодня продаж: <b>${d.today_qty} шт</b> на <b>${Math.round(d.today_sum)} ₽</b><br>` +
+    `7 дней: <b>${d.week_qty} шт</b> на <b>${Math.round(d.week_sum)} ₽</b> · ` +
+    `30 дней: <b>${d.month_qty} шт</b> на <b>${Math.round(d.month_sum)} ₽</b>`;
+}
+
+async function loadList() {
+  const q = document.getElementById('q').value.trim();
+  const r = await fetch('/api/stock/search?q=' + encodeURIComponent(q));
+  const items = await r.json();
+  const box = document.getElementById('list');
+  if (!items.length) { box.innerHTML = '<p style="color:#666">Ничего не найдено</p>'; return; }
+  box.innerHTML = items.map(p => `
+    <div class="card">
+      <div class="meta">${p.category || ''}</div>
+      <h3>${p.name}</h3>
+      <div class="meta">Цена: <b>${Math.round(p.price)} ₽</b> · Остаток: <span class="qty">${p.quantity} шт.</span></div>
+      <div class="actions">
+        <button class="btn btn-red" onclick="openOp('sale', ${p.id}, '${escapeAttr(p.name)}', ${p.price})">−1 Продажа</button>
+        <button class="btn btn-green" onclick="openOp('in', ${p.id}, '${escapeAttr(p.name)}', 0)">+ Приход</button>
+        <button class="btn btn-gray" onclick="openOp('adjust', ${p.id}, '${escapeAttr(p.name)}', 0)">Корректировка</button>
+      </div>
+    </div>`).join('');
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+}
+
+function openOp(type, id, name, price) {
+  currentOp = type;
+  currentProduct = id;
+  const titles = {sale: 'Продажа', 'in': 'Приход товара', adjust: 'Корректировка остатка'};
+  document.getElementById('op-title').textContent = titles[type] || 'Операция';
+  document.getElementById('op-product').textContent = name;
+  document.getElementById('op-qty').value = 1;
+  document.getElementById('op-amount').value = type === 'sale' && price ? Math.round(price) : '';
+  document.getElementById('op-amount').placeholder = type === 'sale' ? 'Сумма продажи (₽)' : 'Сумма закупки (₽) — необязательно';
+  document.getElementById('op-comment').value = '';
+  document.getElementById('op-modal').style.display = 'flex';
+}
+
+function closeOp() {
+  document.getElementById('op-modal').style.display = 'none';
+  currentOp = null;
+}
+
+async function submitOp() {
+  if (!currentOp || !currentProduct) return;
+  const qty = parseInt(document.getElementById('op-qty').value, 10) || 1;
+  const amount = parseFloat(document.getElementById('op-amount').value) || 0;
+  const comment = document.getElementById('op-comment').value.trim();
+  const r = await fetch('/api/stock/action', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({product_id: currentProduct, action: currentOp, qty, amount, comment})
+  });
+  const d = await r.json();
+  if (d.ok) {
+    toast('✅ Выполнено. Остаток: ' + d.quantity + ' шт.');
+    closeOp();
+    loadList();
+    loadSummary();
+  } else {
+    alert('Ошибка: ' + (d.error || 'не удалось'));
+  }
+}
+
+async function backupTg() {
+  toast('Отправляем базу в Telegram...');
+  const r = await fetch('/api/backup-telegram', {method:'POST'});
+  const d = await r.json();
+  if (d.ok) toast('📤 База отправлена в Telegram');
+  else toast('❌ Ошибка: ' + (d.error || 'не настроено'));
+}
+
+loadSummary();
+loadList();
+</script></body></html>"""
+    return html
+
+@app.route('/stock/history')
+def stock_history_page():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    html = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Журнал склада — Уценка Плюс</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4f5f7;margin:0;padding:10px;color:#111}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.btn{background:#ff6b00;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:600;text-decoration:none;display:inline-block}
+.item{background:#fff;border-radius:10px;padding:10px;margin-bottom:8px;font-size:0.88rem;border-left:4px solid #2563eb}
+.item.sale{border-left-color:#dc2626}
+.item.in{border-left-color:#16a34a}
+.item.adjust{border-left-color:#6b7280}
+.meta{color:#555;font-size:0.8rem;margin-top:4px}
+</style></head><body>
+<div class="top"><h2 style="margin:0">Журнал операций</h2><a class="btn" href="/stock">← Назад на склад</a></div>
+<div id="list">Загрузка...</div>
+<script>
+async function load() {
+  const r = await fetch('/api/stock/history');
+  const data = await r.json();
+  const box = document.getElementById('list');
+  if (!data.length) { box.innerHTML = '<p>Операций пока нет</p>'; return; }
+  const labels = {sale: 'Продажа', 'in': 'Приход', adjust: 'Корректировка'};
+  box.innerHTML = data.map(x => `
+    <div class="item ${x.type}">
+      <div><b>${labels[x.type] || x.type}</b>: ${x.name}</div>
+      <div>Кол-во: <b>${x.qty} шт.</b> ${x.amount ? '· Сумма: <b>' + Math.round(x.amount) + ' ₽</b>' : ''}</div>
+      ${x.comment ? `<div class="meta">Комментарий: ${x.comment}</div>` : ''}
+      <div class="meta">${x.created_at}</div>
+    </div>`).join('');
+}
+load();
+</script></body></html>"""
+    return html
+
+@app.route('/api/stock/search')
+def api_stock_search():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    q = (request.args.get('q') or '').strip().lower().replace('ё', 'е')
+    products = Product.query.order_by(Product.name).all()
+    if q:
+        products = [p for p in products if q in (p.name or '').lower().replace('ё', 'е')]
+    out = []
+    for p in products[:60]:
+        out.append({
+            'id': p.id, 'name': p.name, 'price': p.price,
+            'quantity': p.quantity or 0,
+            'category': p.category.name if p.category else ''
+        })
+    return jsonify(out)
+
+@app.route('/api/stock/action', methods=['POST'])
+def api_stock_action():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    data = request.get_json(silent=True) or {}
+    p = db.session.get(Product, int(data.get('product_id', 0)))
+    if not p:
+        return jsonify({'ok': False, 'error': 'Товар не найден'}), 404
+    action = data.get('action')
+    qty = int(data.get('qty') or 1)
+    amount = float(data.get('amount') or 0)
+    comment = (data.get('comment') or '').strip()
+
+    if action == 'sale':
+        if (p.quantity or 0) < qty:
+            return jsonify({'ok': False, 'error': f'Недостаточно остатка (есть {p.quantity} шт.)'})
+        p.quantity = (p.quantity or 0) - qty
+        if not amount:
+            amount = round((p.price or 0) * qty, 2)
+        mv = StockMovement(product_id=p.id, type='sale', qty=qty, amount=amount, comment=comment)
+        msg = f"💰 ПРОДАЖА: {p.name} — {qty} шт. на {int(amount)} руб. Остаток: {p.quantity} шт."
+    elif action == 'in':
+        p.quantity = (p.quantity or 0) + qty
+        mv = StockMovement(product_id=p.id, type='in', qty=qty, amount=amount, comment=comment)
+        msg = f"📦 ПРИХОД: {p.name} — +{qty} шт. Остаток: {p.quantity} шт."
+    elif action == 'adjust':
+        old = p.quantity or 0
+        p.quantity = qty
+        diff = p.quantity - old
+        mv = StockMovement(product_id=p.id, type='adjust', qty=diff, amount=0, comment=comment or f'Было {old}, стало {p.quantity}')
+        msg = f"📋 КОРРЕКТИРОВКА: {p.name} — было {old}, стало {p.quantity} шт."
+    else:
+        return jsonify({'ok': False, 'error': 'Неизвестное действие'})
+
+    db.session.add(mv)
+    db.session.commit()
+
+    send_telegram(f"<b>{msg}</b>")
+    send_ntfy(msg)
+    return jsonify({'ok': True, 'quantity': p.quantity})
+
+@app.route('/api/stock/history')
+def api_stock_history():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    mvs = StockMovement.query.order_by(StockMovement.id.desc()).limit(200).all()
+    out = []
+    for m in mvs:
+        out.append({
+            'id': m.id,
+            'type': m.type,
+            'name': m.product.name if m.product else '',
+            'qty': m.qty,
+            'amount': m.amount or 0,
+            'comment': m.comment or '',
+            'created_at': m.created_at.strftime('%d.%m.%Y %H:%M:%S') if m.created_at else ''
+        })
+    return jsonify(out)
+
+@app.route('/api/stock/summary')
+def api_stock_summary():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    now = datetime.utcnow()
+    def calc(delta_days):
+        start = now - timedelta(days=delta_days)
+        rows = StockMovement.query.filter(
+            StockMovement.type == 'sale',
+            StockMovement.created_at >= start
+        ).all()
+        return sum(abs(r.qty or 0) for r in rows), sum((r.amount or 0) for r in rows)
+    t_qty, t_sum = calc(1)
+    w_qty, w_sum = calc(7)
+    m_qty, m_sum = calc(30)
+    return jsonify({
+        'today_qty': t_qty, 'today_sum': t_sum,
+        'week_qty': w_qty, 'week_sum': w_sum,
+        'month_qty': m_qty, 'month_sum': m_sum
+    })
+
+@app.route('/api/backup-telegram', methods=['POST'])
+def api_backup_telegram():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    db_path = os.path.join(os.path.dirname(__file__), 'ucenka.db')
+    if not os.path.exists(db_path):
+        return jsonify({'ok': False, 'error': 'ucenka.db не найден'})
+    res = send_telegram_document(db_path, caption=f'Бэкап базы Уценка Плюс ({datetime.now().strftime("%d.%m.%Y %H:%M")})')
+    return jsonify(res)
+
+@app.route('/stock/backup-db')
+def stock_backup_db():
+    if not check_admin():
+        return Response('Auth required', 401, {'WWW-Authenticate': 'Basic realm="Admin"'})
+    db_path = os.path.join(os.path.dirname(__file__), 'ucenka.db')
+    if not os.path.exists(db_path):
+        return 'ucenka.db не найден', 404
+    with open(db_path, 'rb') as f:
+        content = f.read()
+    return Response(content, mimetype='application/octet-stream', headers={
+        'Content-Disposition': 'attachment; filename=ucenka.db'
+    })
 
 class ProtectedModelView(ModelView):
     def is_accessible(self):

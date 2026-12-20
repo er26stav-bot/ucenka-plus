@@ -50,3 +50,14 @@ class Lead(db.Model):
     status = db.Column(db.String(30), default='new')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     product = db.relationship('Product')
+
+
+class StockMovement(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    type = db.Column(db.String(20), nullable=False)  # sale, in, adjust
+    qty = db.Column(db.Integer, nullable=False)
+    amount = db.Column(db.Float, default=0)
+    comment = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship('Product')
