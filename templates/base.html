@@ -14,7 +14,7 @@
       <input type="text" name="q" placeholder="Поиск по каталогу..." value="{{ request.args.get('q', '') }}">
       <button type="submit">Найти</button>
     </form>
-    <nav class="nav"><a href="/catalog">Каталог</a><a href="/contacts">Контакты</a></nav>
+    <nav class="nav"><a href="/catalog">Каталог</a><a href="/warranty">Гарантия</a><a href="/contacts">Контакты</a></nav>
     <a href="tel:{{ PHONE_RAW }}" class="phone-link">{{ PHONE }}</a>
   </div>
 </header>
