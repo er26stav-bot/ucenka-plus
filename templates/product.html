@@ -28,6 +28,11 @@
         <div class="discount-pill">Выгода {{ product.discount_percent }}% — {{ product.discount_rub }} ₽</div>
       {% endif %}
     </div>
+    
+      <div class="price-match-box">
+        💡 <b>Нашли этот же товар дешевле в наличии?</b> Покажите ссылку до покупки — мы отнимем от найденной цены ещё <b>10%</b>.
+      </div>
+
     <div class="stock-big">{% if product.quantity > 0 %}✅ В наличии: {{ product.quantity }} шт.{% else %}❌ Нет в наличии{% endif %}</div>
     <button class="btn btn-primary btn-buy" onclick="openBuyModal({{ product.id }}, '{{ product.name|replace("'", "\\\\'") }}')">Купить в 1 клик</button>
     <a href="tel:{{ PHONE_RAW }}" class="btn btn-ghost">Позвонить: {{ PHONE }}</a>
