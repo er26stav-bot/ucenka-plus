@@ -53,6 +53,23 @@ def guess_category(p):
             return v
     return 'Прочее'
 
+
+def norm_search(s):
+    s = str(s or '').lower().replace('ё', 'е').replace('\u00a0', ' ')
+    s = re.sub(r'[^0-9a-zа-я]+', ' ', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
+
+def search_matches(query, *fields):
+    q = norm_search(query)
+    if not q:
+        return True
+    hay = ' '.join(norm_search(f) for f in fields if f)
+    tokens = [t for t in q.split() if t]
+    if tokens and all(t in hay for t in tokens):
+        return True
+    return q.replace(' ', '') in hay.replace(' ', '')
+
 def slugify(text):
     text = text.lower().strip()
     text = re.sub(r'[^\w\s-]', '', text, flags=re.UNICODE)
@@ -94,13 +111,10 @@ def catalog():
     products = query.all()
 
     if q:
-        ql = q.lower().replace('ё', 'е')
         filtered = []
         for p in products:
-            hay = (p.name or '').lower().replace('ё', 'е')
-            brand_hay = (p.brand or '').lower().replace('ё', 'е')
-            cat_hay = (p.category.name or '').lower().replace('ё', 'е') if p.category else ''
-            if ql in hay or ql in brand_hay or ql in cat_hay:
+            cat_name = p.category.name if p.category else ''
+            if search_matches(q, p.name, p.brand, cat_name):
                 filtered.append(p)
         products = filtered
 
@@ -120,6 +134,11 @@ def product(pid):
     p = Product.query.get_or_404(pid)
     similar = Product.query.filter(Product.category_id == p.category_id, Product.id != p.id).limit(4).all()
     return render_template('product.html', product=p, similar=similar)
+
+
+@app.route('/warranty')
+def warranty_page():
+    return render_template('warranty.html')
 
 @app.route('/contacts')
 def contacts():
@@ -487,6 +506,8 @@ async function loadList() {
 function openOp(type, id) {
   const p = productsMap[id];
   if (!p) return;
+  currentOp = type;
+  currentProduct = id;
   const name = p.name;
   const price = p.price;
   const titles = {sale: 'Продажа', 'in': 'Приход товара', adjust: 'Корректировка остатка'};
@@ -505,24 +526,28 @@ function closeOp() {
 }
 
 async function submitOp() {
-  if (!currentOp || !currentProduct) return;
+  if (!currentOp || !currentProduct) { alert('Не выбрана операция или товар'); return; }
   const qty = parseInt(document.getElementById('op-qty').value, 10) || 1;
   const amount = parseFloat(document.getElementById('op-amount').value) || 0;
   const comment = document.getElementById('op-comment').value.trim();
-  const r = await fetch('/api/stock/action', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({product_id: currentProduct, action: currentOp, qty, amount, comment})
-  });
-  const d = await r.json();
-  if (d.ok) {
-    toast('✅ Выполнено. Остаток: ' + d.quantity + ' шт.');
-    closeOp();
-    loadList();
-    loadSummary();
-  } else {
-    alert('Ошибка: ' + (d.error || 'не удалось'));
-  }
+  try {
+    const r = await fetch('/api/stock/action', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({product_id: currentProduct, action: currentOp, qty: qty, amount: amount, comment: comment})
+    });
+    const text = await r.text();
+    let d = {};
+    try { d = JSON.parse(text); } catch (e) { d = {ok: false, error: text || ('HTTP ' + r.status)}; }
+    if (d.ok) {
+      toast('✅ Выполнено. Остаток: ' + d.quantity + ' шт.');
+      closeOp();
+      loadList();
+      loadSummary();
+    } else {
+      alert('Ошибка: ' + (d.error || 'не удалось'));
+    }
+  } catch (e) { alert('Ошибка соединения: ' + e.message); }
 }
 
 async function backupTg() {
