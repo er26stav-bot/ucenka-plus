@@ -4,7 +4,8 @@
 <div class="container product-page">
   <div class="product-gallery">
     {% if product.images and product.images|length > 0 %}
-      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer">
+      <img src="{{ product.images[0] }}" alt="{{ product.name }}" class="main-img" referrerpolicy="no-referrer" onclick="openLightbox(this.src)" title="Нажмите для увеличения">
+      <div class="zoom-hint">🔍 Нажмите на фото для увеличения</div>
       {% if product.images|length > 1 %}
       <div class="thumbs">
         {% for img in product.images %}
@@ -66,4 +67,10 @@
     </form>
   </div>
 </div>
+
+<div id="lightbox" class="lightbox" onclick="closeLightbox()">
+  <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
+  <img id="lightbox-img" class="lightbox-content" src="" alt="" onclick="event.stopPropagation()">
+</div>
+
 {% endblock %}
