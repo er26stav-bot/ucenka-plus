@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <h1>Избранное</h1>
+  {% if not products %}<p class="muted">Вы ещё ничего не добавили в избранное.</p>
+  {% else %}
+  <div class="product-grid">
+    {% for p in products %}
+    <div class="product-card">
+      <a href="/product/{{ p.id }}" class="product-image">{% if p.images and p.images|length > 0 %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" referrerpolicy="no-referrer">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}</a>
+      <div class="product-info"><h3>{{ p.name }}</h3><div class="price">{{ '%.0f'|format(p.price) }} ₽</div><button class="btn btn-primary" onclick="addToCart({{ p.id }})">В корзину</button><button class="btn btn-ghost" onclick="toggleFav({{ p.id }}, this); this.closest('.product-card').remove();">Убрать</button></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

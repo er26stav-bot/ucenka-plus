@@ -1,14 +1,16 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% block title %}Контакты — Уценка Плюс{% endblock %}
 {% block content %}
 <div class="container contacts-page">
   <h1>Контакты</h1>
   <div class="contact-grid">
-    <div class="contact-card"><h3>📍 Адрес</h3><p>{{ ADDRESS }}</p><p class="muted">Вход со стороны улицы, цокольный этаж.</p></div>
-    <div class="contact-card"><h3>📞 Телефон</h3><p><a href="tel:{{ PHONE_RAW }}">{{ PHONE }}</a></p><p class="muted">Звонки и WhatsApp.</p></div>
+    <div class="contact-card"><h3>📍 Адрес</h3><p>{{ ADDRESS }}</p></div>
+    <div class="contact-card"><h3>📞 Телефон</h3><p><a href="tel:{{ PHONE_RAW }}">{{ PHONE }}</a></p></div>
     <div class="contact-card"><h3>🕒 Режим работы</h3><p>{{ HOURS }}</p></div>
-    <div class="contact-card"><h3>🚚 Доставка</h3><p>Бесплатная доставка крупногабаритного товара по Ставрополю.</p><p class="muted">Оплата — при получении и проверке.</p></div>
+    <div class="contact-card"><h3>🚚 Доставка</h3><p>Бесплатная доставка по Ставрополю. Оплата при получении.</p></div>
   </div>
-  <div class="contacts-cta"><p>Не нашли нужный товар? Позвоните — возможно, он есть в наличии или скоро появится.</p><a href="tel:{{ PHONE_RAW }}" class="btn btn-primary">Позвонить: {{ PHONE }}</a></div>
+  <div class="contacts-cta">
+    <a class="btn btn-blue" target="_blank" rel="noopener" href="https://yandex.ru/maps/?text={{ 'Ставрополь, ул. 50 лет ВЛКСМ, 16/6' | urlencode }}">🗺️ Открыть на Яндекс.Картах</a>
+  </div>
 </div>
 {% endblock %}

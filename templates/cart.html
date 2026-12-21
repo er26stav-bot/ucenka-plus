@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container cart-page">
+  <h1>Корзина</h1>
+  {% if not items %}<p class="muted">Корзина пуста. <a href="/catalog">В каталог</a></p>
+  {% else %}
+  <div id="cart-items">
+    {% for it in items %}
+    <div class="cart-item" data-id="{{ it.id }}">
+      <div><a href="/product/{{ it.product.id }}"><b>{{ it.product.name }}</b></a><div class="meta">{{ '%.0f'|format(it.product.price) }} ₽</div></div>
+      <div><input type="number" min="1" value="{{ it.qty }}" onchange="updateCartItem({{ it.id }}, this.value)"><button onclick="removeCartItem({{ it.id }})">✕</button></div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="cart-total">Итого: <b id="cart-total-val">{{ '%.0f'|format(total) }} ₽</b></div>
+  <h2>Оформить заявку</h2>
+  <form id="checkout-form" class="auth-form">
+    <label>Имя<input type="text" id="chk-name" required></label>
+    <label>Телефон<input type="tel" id="chk-phone" required></label>
+    <label>Комментарий<textarea id="chk-comment" rows="2"></textarea></label>
+    <label>Получение<select id="chk-delivery"><option value="pickup">Самовывоз</option><option value="delivery">Доставка по Ставрополю</option></select></label>
+    <button type="submit" class="btn btn-primary">Отправить заявку</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

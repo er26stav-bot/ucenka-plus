@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container auth-page">
+  <h1>Вход</h1>
+  <form method="post" class="auth-form">
+    <label>E-mail<input type="email" name="email"></label>
+    <label>или телефон<input type="tel" name="phone"></label>
+    <label>Пароль<input type="password" name="password" required></label>
+    <button type="submit" class="btn btn-primary">Войти</button>
+  </form>
+  <div class="oauth-row"><a class="btn btn-ghost" href="/auth/oauth/google">Google</a><a class="btn btn-ghost" href="/auth/oauth/vk">VK</a></div>
+  <p class="muted">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+</div>
+{% endblock %}

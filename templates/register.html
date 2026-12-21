@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container auth-page">
+  <h1>Регистрация</h1>
+  <form method="post" class="auth-form">
+    <label>Имя<input type="text" name="name"></label>
+    <label>E-mail<input type="email" name="email"></label>
+    <label>Телефон<input type="tel" name="phone"></label>
+    <label>Пароль<input type="password" name="password" required></label>
+    <button type="submit" class="btn btn-primary">Создать аккаунт</button>
+  </form>
+</div>
+{% endblock %}

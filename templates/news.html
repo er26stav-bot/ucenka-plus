@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <h1>Новости и акции</h1>
+  {% for pr in promos %}<div class="promo-card big"><h3>{{ pr.title }}</h3><p>{{ pr.text }}</p></div>{% else %}<p class="muted">Пока нет новостей.</p>{% endfor %}
+</div>
+{% endblock %}

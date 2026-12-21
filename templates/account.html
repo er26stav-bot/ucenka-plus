@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container account-page">
+  <h1>Личный кабинет</h1>
+  <form method="post" action="/account/update" class="auth-form">
+    <label>Имя<input type="text" name="name" value="{{ current_user.name or '' }}"></label>
+    <label>Телефон<input type="tel" name="phone" value="{{ current_user.phone or '' }}"></label>
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+  </form>
+  <h2>Мои заказы</h2>
+  {% for o in orders %}<div class="order-card"><b>Заказ #{{ o.id }}</b> — {{ '%.0f'|format(o.total_amount) }} ₽ · {{ o.status }}</div>{% else %}<p class="muted">Заказов пока нет.</p>{% endfor %}
+</div>
+{% endblock %}

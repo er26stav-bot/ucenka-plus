@@ -1,0 +1,7 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Заявки</title>
+<style>body{font-family:system-ui;background:#f4f5f7;padding:10px}.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;border-left:4px solid #ff6b00}</style></head><body>
+<h2>Заявки</h2><div id="list">Загрузка...</div>
+<script>
+async function load(){ const r=await fetch('/api/leads-list'); const d=await r.json(); document.getElementById('list').innerHTML=d.map(x=>`<div class="card"><b>${x.phone}</b> — ${x.name}<br>${x.product} (${Math.round(x.price)} ₽)<br><small>${x.created_at} ${x.comment}</small></div>`).join('')||'<p>Нет заявок</p>'; }
+load(); setInterval(load, 7000);
+</script></body></html>

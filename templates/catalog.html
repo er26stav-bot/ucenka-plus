@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% block title %}Каталог — Уценка Плюс{% endblock %}
 {% block content %}
 <div class="container catalog-layout">
@@ -6,40 +6,41 @@
     <form method="get" action="/catalog">
       <h3>Фильтры</h3>
       <label>Поиск<input type="text" name="q" value="{{ filters.q }}"></label>
+      <label>Группа<select name="group"><option value="">Все</option>{% for g in GROUPS %}<option value="{{ g.slug }}" {% if filters.group == g.slug %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label>
       <label>Категория<select name="category"><option value="">Все</option>{% for c in categories %}<option value="{{ c.slug }}" {% if filters.category == c.slug %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
       <label>Бренд<select name="brand"><option value="">Все</option>{% for b in brands %}<option value="{{ b }}" {% if filters.brand == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
-      <div class="price-range">
-        <label>Цена от<input type="number" name="price_min" value="{{ filters.price_min }}" min="0"></label>
-        <label>до<input type="number" name="price_max" value="{{ filters.price_max }}" min="0"></label>
-      </div>
-      <label>Сортировка<select name="sort">
-        <option value="new" {% if filters.sort == 'new' %}selected{% endif %}>Сначала новые</option>
-        <option value="price_asc" {% if filters.sort == 'price_asc' %}selected{% endif %}>Цена ↑</option>
-        <option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>Цена ↓</option>
-        <option value="discount" {% if filters.sort == 'discount' %}selected{% endif %}>Макс. скидка</option>
-      </select></label>
-      <button type="submit" class="btn btn-primary">Применить</button>
-      <a href="/catalog" class="btn btn-ghost">Сбросить</a>
+      <div class="price-range"><label>Цена от<input type="number" name="price_min" value="{{ filters.price_min }}" min="0"></label><label>до<input type="number" name="price_max" value="{{ filters.price_max }}" min="0"></label></div>
+      <label>Сортировка<select name="sort"><option value="relevance" {% if filters.sort == 'relevance' %}selected{% endif %}>По релевантности</option><option value="price_asc" {% if filters.sort == 'price_asc' %}selected{% endif %}>Цена ↑</option><option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>Цена ↓</option><option value="discount" {% if filters.sort == 'discount' %}selected{% endif %}>Макс. скидка</option></select></label>
+      <button type="submit" class="btn btn-primary">Применить</button><a href="/catalog" class="btn btn-ghost">Сбросить</a>
     </form>
   </aside>
   <section class="catalog-main">
     <h1>Каталог <span class="count">({{ products|length }})</span></h1>
-    {% if not products %}<p class="empty">Ничего не найдено. Попробуйте изменить фильтры.</p>{% else %}
+    {% if active_group %}
+      <div class="sub-chips">
+        <a href="/catalog?group={{ active_group.slug }}" class="sub-chip {% if not active_sub %}active{% endif %}">Все в «{{ active_group.name }}»</a>
+        {% for s_slug, s_name, _ in sub_list %}<a href="/catalog?group={{ active_group.slug }}&sub={{ s_slug }}" class="sub-chip {% if active_sub == s_slug %}active{% endif %}">{{ s_name }}</a>{% endfor %}
+      </div>
+    {% endif %}
+    {% if not products %}<p class="empty">Ничего не найдено.</p>{% else %}
     <div class="product-grid">
       {% for p in products %}
-      <a href="/product/{{ p.id }}" class="product-card">
-        <div class="product-image">
-          {% if p.images and p.images|length > 0 %}<img referrerpolicy="no-referrer" src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}
-          {% if p.discount_percent %}<span class="badge-discount">−{{ p.discount_percent }}%</span>{% endif %}
+        {% set r = ratings.get(p.id) %}
+        <div class="product-card">
+          <a href="/product/{{ p.id }}" class="product-image">
+            {% if p.images and p.images|length > 0 %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" referrerpolicy="no-referrer" loading="lazy">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}
+            {% if p.discount_percent %}<span class="badge-discount">−{{ p.discount_percent }}%</span>{% endif %}
+          </a>
+          <button class="fav-btn" onclick="toggleFav({{ p.id }}, this)">❤️</button>
+          <div class="product-info">
+            <div class="product-category">{{ p.category.name if p.category else 'Техника' }}</div>
+            <a href="/product/{{ p.id }}"><h3>{{ p.name }}</h3></a>
+            <div class="stars-row">{% if r and r.count %}<span class="stars gold">★★★★★</span> <span class="rating-num">{{ r.avg }} ({{ r.count }})</span>{% else %}<span class="stars grey">☆☆☆☆☆</span> <span class="rating-num">Пока отзывов нет</span>{% endif %}</div>
+            <div class="price-row"><span class="price">{{ '%.0f'|format(p.price) }} ₽</span>{% if p.best_marketplace_price %}<span class="price-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</span>{% endif %}</div>
+            <div class="stock">{% if p.quantity > 0 %}В наличии: {{ p.quantity }} шт.{% else %}Нет в наличии{% endif %}</div>
+            <div class="card-actions"><button class="btn btn-primary" onclick="addToCart({{ p.id }})">В корзину</button><a class="btn btn-ghost" href="tel:{{ PHONE_RAW }}">📞</a></div>
+          </div>
         </div>
-        <div class="product-info">
-          <div class="product-category">{{ p.category.name }}</div>
-          <h3>{{ p.name }}</h3>
-          <div class="price-row"><span class="price">{{ '%.0f'|format(p.price) }} ₽</span>{% if p.best_marketplace_price %}<span class="price-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</span>{% endif %}</div>
-          {% if p.best_marketplace_price %}<div class="price-note">на Ozon/WB — дешевле на {{ p.discount_percent }}%</div>{% endif %}
-          <div class="stock">{% if p.quantity > 0 %}В наличии: {{ p.quantity }} шт.{% else %}Нет в наличии{% endif %}</div>
-        </div>
-      </a>
       {% endfor %}
     </div>
     {% endif %}

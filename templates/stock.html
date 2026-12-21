@@ -1,0 +1,22 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Склад — Уценка Плюс</title>
+<style>body{font-family:system-ui;background:#f4f5f7;margin:0;padding:10px}.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px}.btn{padding:8px 12px;border:none;border-radius:8px;cursor:pointer;font-weight:600;margin-right:6px}.red{background:#dc2626;color:#fff}.green{background:#16a34a;color:#fff}.gray{background:#e5e7eb;color:#111}</style></head><body>
+<h2>📦 Склад</h2>
+<input id="q" placeholder="Поиск..." oninput="load()" style="width:100%;padding:10px;margin-bottom:10px">
+<div id="list">Загрузка...</div>
+<script>
+async function load(){
+  const r = await fetch('/api/stock/search?q=' + encodeURIComponent(document.getElementById('q').value));
+  const items = await r.json();
+  document.getElementById('list').innerHTML = items.map(p=>`<div class="card"><b>${p.name}</b><div>Цена: ${Math.round(p.price)} ₽ · Остаток: ${p.quantity} шт.</div>
+  <button class="btn red" onclick="act(${p.id},'sale')">−1 Продажа</button>
+  <button class="btn green" onclick="act(${p.id},'in')">+ Приход</button>
+  <button class="btn gray" onclick="act(${p.id},'adjust')">Корректировка</button></div>`).join('');
+}
+async function act(id, action){
+  const qty = action==='adjust' ? prompt('Новый остаток:', '1') : 1;
+  if (!qty) return;
+  await fetch('/api/stock/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({product_id:id, action:action, qty:parseInt(qty)})});
+  load();
+}
+load();
+</script></body></html>

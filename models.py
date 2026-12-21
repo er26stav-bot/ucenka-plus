@@ -3,16 +3,18 @@ from datetime import datetime
 
 db = SQLAlchemy()
 
+
 class Category(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), unique=True, nullable=False)
     slug = db.Column(db.String(120), unique=True, nullable=False)
-    products = db.relationship('Product', backref='category', lazy='dynamic')
+    products = db.relationship("Product", backref="category", lazy="dynamic")
+
 
 class Product(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(300), nullable=False)
-    category_id = db.Column(db.Integer, db.ForeignKey('category.id'))
+    category_id = db.Column(db.Integer, db.ForeignKey("category.id"))
     brand = db.Column(db.String(80))
     price = db.Column(db.Float, nullable=False)
     ozon_price = db.Column(db.Float)
@@ -32,32 +34,120 @@ class Product(db.Model):
     @property
     def discount_percent(self):
         best = self.best_marketplace_price
-        if best and best > 0:
+        if best and best > 0 and self.price:
             return round((best - self.price) / best * 100)
         return None
 
     @property
     def discount_rub(self):
         best = self.best_marketplace_price
-        return round(best - self.price) if best else None
+        if best and self.price:
+            return round(best - self.price)
+        return None
+
 
 class Lead(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    product_id = db.Column(db.Integer, db.ForeignKey('product.id'))
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"))
     name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(40), nullable=False)
     comment = db.Column(db.Text)
-    status = db.Column(db.String(30), default='new')
+    status = db.Column(db.String(30), default="new")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    product = db.relationship('Product')
+    product = db.relationship("Product")
 
 
 class StockMovement(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
-    type = db.Column(db.String(20), nullable=False)  # sale, in, adjust
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    type = db.Column(db.String(20), nullable=False)
     qty = db.Column(db.Integer, nullable=False)
     amount = db.Column(db.Float, default=0)
     comment = db.Column(db.String(300))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    product = db.relationship('Product')
+    product = db.relationship("Product")
+
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(200), unique=True, nullable=True)
+    phone = db.Column(db.String(40), unique=True, nullable=True)
+    name = db.Column(db.String(150), default="")
+    password_hash = db.Column(db.String(300), nullable=True)
+    provider = db.Column(db.String(40), default="local")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_active = db.Column(db.Boolean, default=True)
+
+
+class Favorite(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    guest_token = db.Column(db.String(80), nullable=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship("Product")
+
+
+class CartItem(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    guest_token = db.Column(db.String(80), nullable=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    qty = db.Column(db.Integer, default=1)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship("Product")
+
+
+class Order(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    customer_name = db.Column(db.String(150), nullable=False)
+    phone = db.Column(db.String(50), nullable=False)
+    comment = db.Column(db.Text, default="")
+    delivery_method = db.Column(db.String(50), default="pickup")
+    total_amount = db.Column(db.Float, default=0)
+    status = db.Column(db.String(30), default="new")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    items = db.relationship("OrderItem", backref="order", cascade="all, delete-orphan")
+
+
+class OrderItem(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey("order.id"), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=True)
+    name = db.Column(db.String(300))
+    price = db.Column(db.Float, default=0)
+    qty = db.Column(db.Integer, default=1)
+
+
+class Review(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    author_name = db.Column(db.String(150), nullable=False)
+    rating = db.Column(db.Integer, nullable=False, default=5)
+    text = db.Column(db.Text, default="")
+    status = db.Column(db.String(30), default="pending")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship("Product")
+
+
+class Question(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    author_name = db.Column(db.String(150), nullable=False)
+    text = db.Column(db.Text, nullable=False)
+    answer = db.Column(db.Text, default="")
+    status = db.Column(db.String(30), default="pending")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship("Product")
+
+
+class NewsPromo(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(250), nullable=False)
+    text = db.Column(db.Text, default="")
+    image_url = db.Column(db.String(500), default="")
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
