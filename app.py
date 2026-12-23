@@ -307,6 +307,23 @@ def catalog():
         ratings=ratings, active_group=active_group, active_sub=sub, sub_list=active_group["sub"] if active_group else [],
         filters={"q": q, "category": cat, "group": group, "sub": sub, "brand": brand, "price_min": price_min or "", "price_max": price_max or "", "sort": sort})
 
+def _public_product_characteristics(characteristics):
+    """Убрать из витрины внутренние закупочные данные; в админке они остаются."""
+    if not isinstance(characteristics, dict):
+        return {}
+    private_markers = (
+        "цена партн", "рыночная цена", "минимальная цена", "мин. цена",
+        "нижняя граница", "партия",
+    )
+    result = {}
+    for key, value in characteristics.items():
+        normalized = str(key).strip().lower().replace("ё", "е")
+        if any(marker in normalized for marker in private_markers):
+            continue
+        result[key] = value
+    return result
+
+
 @app.route("/product/<int:pid>")
 def product(pid):
     p = Product.query.get_or_404(pid)
@@ -314,7 +331,7 @@ def product(pid):
     similar = Product.query.filter(Product.category_id == p.category_id, Product.id != p.id).limit(8).all()
     reviews = Review.query.filter_by(product_id=p.id, status="approved").order_by(Review.id.desc()).all()
     questions = Question.query.filter_by(product_id=p.id, status="approved").order_by(Question.id.desc()).all()
-    return render_template("product.html", product=p, similar=similar, ratings=ratings, reviews=reviews, questions=questions, in_fav=(p.id in get_fav_ids()))
+    return render_template("product.html", product=p, public_characteristics=_public_product_characteristics(p.characteristics), similar=similar, ratings=ratings, reviews=reviews, questions=questions, in_fav=(p.id in get_fav_ids()))
 
 @app.route("/favorites")
 def favorites_page():

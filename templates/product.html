@@ -25,7 +25,7 @@
     </div>
     <div class="delivery-note">🚚 Бесплатная доставка крупногабаритного товара по Ставрополю.<br>💳 Оплата при получении и проверке.</div>
     <div class="defect-note"><strong>О дефекте:</strong> {% if product.defect_description %}{{ product.defect_description }}{% else %}Точное описание дефекта — по запросу.{% endif %}</div>
-    {% if product.characteristics %}<details open class="characteristics"><summary>Характеристики</summary><table>{% for k, v in product.characteristics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></details>{% endif %}
+    {% if public_characteristics %}<details open class="characteristics"><summary>Характеристики</summary><table>{% for k, v in public_characteristics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></details>{% endif %}
   </div>
 </div>
 <section class="container reviews-section">

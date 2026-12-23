@@ -60,27 +60,40 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 
-// === FIX: скрытие/показ шапки при скролле ===
+// === FIX: главное меню и фильтры прячутся вниз и всплывают при прокрутке вверх ===
 (function(){
   var header = document.getElementById('site-header');
-  if (!header) return;
+  var filters = document.querySelector('.filters');
   var lastY = window.scrollY || 0;
   var ticking = false;
+
+  function syncHeaderHeight(){
+    if (header) document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+  }
+  function setRevealed(revealed){
+    if (header) header.classList.toggle('hide', !revealed);
+    if (filters) filters.classList.toggle('hide', !revealed);
+  }
   function onScroll(){
     var y = window.scrollY || 0;
-    if (y < 90) {
-      header.classList.remove('hide');
-    } else if (y > lastY + 5) {
-      header.classList.add('hide');
-    } else if (y < lastY - 5) {
-      header.classList.remove('hide');
-    }
+    var delta = y - lastY;
+    if (y <= 80) setRevealed(true);
+    else if (delta > 4) setRevealed(false);
+    else if (delta < -4) setRevealed(true);
     lastY = y;
+    syncHeaderHeight();
     ticking = false;
   }
-  window.addEventListener('scroll', function(){
+  function requestScroll(){
     if (!ticking) { window.requestAnimationFrame(onScroll); ticking = true; }
-  }, {passive: true});
+  }
+
+  syncHeaderHeight();
+  setRevealed(true);
+  window.addEventListener('scroll', requestScroll, {passive: true});
+  window.addEventListener('resize', function(){ syncHeaderHeight(); requestScroll(); }, {passive: true});
+  window.addEventListener('load', syncHeaderHeight);
+  if (window.ResizeObserver && header) new ResizeObserver(syncHeaderHeight).observe(header);
 })();
 
 // === FIX: toggleFav с SVG-сердечком ===
