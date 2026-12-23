@@ -223,12 +223,22 @@ def send_telegram(text, reply_markup=None):
         with urllib.request.urlopen(req, timeout=8) as r: return r.status == 200
     except Exception: return False
 
-def send_ntfy(text):
-    topic = os.environ.get("NTFY_TOPIC", "").strip() or "ucenka_plus_stavropol_9340107770"
+def send_max(text, attachments=None):
+    """Отправить уведомление в личный диалог MAX через официального бота."""
+    token = os.environ.get("MAX_BOT_TOKEN", "").strip()
+    user_id = os.environ.get("MAX_USER_ID", "").strip()
+    if not token or not user_id: return False
     try:
-        req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=text.replace("<b>", "").replace("</b>", "").encode("utf-8"), method="POST", headers={"Content-Type": "text/plain; charset=utf-8"})
-        with urllib.request.urlopen(req, timeout=8) as r: return r.status == 200
-    except Exception: return False
+        api_base = os.environ.get("MAX_API_BASE", "https://platform-api2.max.ru").rstrip("/")
+        url = api_base + "/messages?" + urllib.parse.urlencode({"user_id": user_id})
+        payload = {"text": str(text or "")[:4000], "notify": True}
+        if attachments:
+            payload["attachments"] = attachments
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Authorization": token, "Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=10) as r: return r.status == 200
+    except Exception as e:
+        print("MAX notify error:", repr(e), flush=True)
+        return False
 
 def normalize_phone_digits(phone):
     digits = re.sub(r"\D", "", str(phone or ""))
@@ -276,6 +286,16 @@ def build_contact_links(name, phone):
         f"В MAX откройте приложение и найдите чат по номеру +{digits}."
     )
     return markup, html_links, plain_links
+
+def build_max_attachments(markup):
+    """Преобразовать Telegram inline-кнопки в MAX inline_keyboard."""
+    rows = (markup or {}).get("inline_keyboard") or []
+    buttons = []
+    for row in rows:
+        row_buttons = [{"type": "link", "text": btn.get("text", ""), "url": btn["url"]} for btn in row if btn.get("url")]
+        if row_buttons:
+            buttons.append(row_buttons)
+    return [{"type": "inline_keyboard", "payload": {"buttons": buttons}}] if buttons else None
 
 def build_lead_notification(lead, prod=None):
     name = html.escape(str(lead.name or ""))
@@ -591,7 +611,7 @@ def api_order():
     html_text, plain_text, markup = build_order_notification(order, item_rows)
     db.session.commit()
     send_telegram(html_text, reply_markup=markup)
-    send_ntfy(plain_text)
+    send_max(plain_text, build_max_attachments(markup))
     return jsonify({"ok": True, "order_id": order.id})
 
 @app.route("/product/<int:pid>/review", methods=["POST"])
@@ -625,12 +645,12 @@ def api_lead():
     prod = db.session.get(Product, lead.product_id) if lead.product_id else None
     html_text, plain_text, markup = build_lead_notification(lead, prod)
     send_telegram(html_text, reply_markup=markup)
-    send_ntfy(plain_text)
+    send_max(plain_text, build_max_attachments(markup))
     return jsonify({"ok": True})
 
 @app.route("/test-notify")
 def test_notify():
-    return jsonify({"ntfy": send_ntfy("Тест ntfy"), "telegram": send_telegram("Тест Telegram")})
+    return jsonify({"telegram": send_telegram("Тест Telegram"), "max": send_max("Тест MAX")})
 
 @app.route("/leads-panel")
 def leads_panel():
