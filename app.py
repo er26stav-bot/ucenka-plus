@@ -24,6 +24,7 @@ from models import (
 from flask_admin import Admin
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.theme import Bootstrap4Theme
+from wtforms import FloatField
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -718,9 +719,22 @@ class ProtectedModelView(ModelView):
     def is_accessible(self): return check_admin()
     def inaccessible_callback(self, name, **kwargs): return ("Auth", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
 
+class ProductAdminView(ProtectedModelView):
+    form_columns = ('name', 'category', 'brand', 'price', 'ozon_price', 'wb_price', 'quantity', 'defect_description', 'characteristics', 'images', 'source_url')
+    # SQLAlchemy Float по какой-то причине не попадал в автоформу Flask-Admin;
+    # явно задаём FloatField, чтобы цены можно было менять в карточке товара.
+    form_overrides = {'price': FloatField, 'ozon_price': FloatField, 'wb_price': FloatField}
+    column_labels = {
+        'id': 'ID', 'name': 'Название', 'category': 'Категория', 'brand': 'Бренд',
+        'price': 'Цена продажи, ₽', 'ozon_price': 'Цена Ozon, ₽', 'wb_price': 'Цена Wildberries, ₽',
+        'quantity': 'Наличие, шт.', 'defect_description': 'Описание дефекта',
+        'characteristics': 'Характеристики (JSON)', 'images': 'Фото (JSON-список)',
+        'source_url': 'Ссылка на источник', 'created_at': 'Создан',
+    }
+
 admin = Admin(app, name="Уценка Плюс — админка", theme=Bootstrap4Theme())
 for model in [Category, Product, Lead, StockMovement, User, Review, Question, Order, OrderItem, NewsPromo, Favorite, CartItem]:
-    admin.add_view(ProtectedModelView(model, db.session))
+    admin.add_view(ProductAdminView(model, db.session) if model is Product else ProtectedModelView(model, db.session))
 
 @app.before_request
 def _ensure_tables():

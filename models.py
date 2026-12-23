@@ -10,6 +10,9 @@ class Category(db.Model):
     slug = db.Column(db.String(120), unique=True, nullable=False)
     products = db.relationship("Product", backref="category", lazy="dynamic")
 
+    def __str__(self):
+        return self.name or f"Категория {self.id}"
+
 
 class Product(db.Model):
     id = db.Column(db.Integer, primary_key=True)
