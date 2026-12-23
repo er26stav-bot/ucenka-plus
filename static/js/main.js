@@ -68,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // чтобы не перекрывать фото, цену и кнопки при просмотре товара.
   if (document.body.classList.contains('page-product')) return;
   var filters = document.querySelector('.filters');
+  var mobileFilters = window.matchMedia('(max-width: 900px)');
   var lastY = window.scrollY || 0;
   var ticking = false;
 
@@ -76,7 +77,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function setRevealed(revealed){
     if (header) header.classList.toggle('hide', !revealed);
-    if (filters) filters.classList.toggle('hide', !revealed);
+    // На телефоне фильтры не всплывают вместе с шапкой: они открываются
+    // только отдельной кнопкой «Фильтры» как выдвижная панель.
+    if (filters && !mobileFilters.matches) filters.classList.toggle('hide', !revealed);
   }
   function onScroll(){
     var y = window.scrollY || 0;
@@ -93,11 +96,40 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   syncHeaderHeight();
+  if (filters && mobileFilters.matches) filters.classList.remove('hide');
   setRevealed(true);
   window.addEventListener('scroll', requestScroll, {passive: true});
   window.addEventListener('resize', function(){ syncHeaderHeight(); requestScroll(); }, {passive: true});
   window.addEventListener('load', syncHeaderHeight);
   if (window.ResizeObserver && header) new ResizeObserver(syncHeaderHeight).observe(header);
+})();
+
+// === Мобильные фильтры: выдвижная панель только по кнопке ===
+(function(){
+  var openBtn = document.getElementById('open-filters');
+  var closeBtn = document.getElementById('close-filters');
+  var panel = document.getElementById('catalog-filters');
+  var backdrop = document.getElementById('filters-backdrop');
+  if (!openBtn || !closeBtn || !panel || !backdrop) return;
+  var desktop = window.matchMedia('(max-width: 900px)');
+
+  function setOpen(open){
+    document.body.classList.toggle('filters-open', open);
+    openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      panel.classList.remove('hide');
+      closeBtn.focus();
+    } else if (desktop.matches) {
+      openBtn.focus();
+    }
+  }
+  openBtn.addEventListener('click', function(){ setOpen(true); });
+  closeBtn.addEventListener('click', function(){ setOpen(false); });
+  backdrop.addEventListener('click', function(){ setOpen(false); });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && document.body.classList.contains('filters-open')) setOpen(false);
+  });
+  if (desktop.addEventListener) desktop.addEventListener('change', function(e){ if (!e.matches) setOpen(false); });
 })();
 
 // === FIX: toggleFav с SVG-сердечком ===

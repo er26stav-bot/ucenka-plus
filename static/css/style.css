@@ -416,3 +416,30 @@ a { color: inherit; text-decoration: none; }
   .hero-actions { gap: 6px; flex-wrap: nowrap; }
   .hero-actions .btn { padding: 6px 9px; font-size: 0.78rem; line-height: 1.25; border-radius: 7px; white-space: nowrap; }
 }
+
+/* === Мобильные фильтры: только по кнопке, без самопроизвольного всплывания === */
+.mobile-filter-btn, .filters-close, .filters-backdrop { display: none; }
+.catalog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+@media (max-width: 900px) {
+  .catalog-head { margin-bottom: 10px; }
+  .catalog-head h1 { margin-bottom: 0; }
+  .mobile-filter-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; padding: 7px 10px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; color: #111827; font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.2; cursor: pointer; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+  .mobile-filter-btn:active { transform: translateY(1px); background: #fff7ed; border-color: #fdba74; }
+  .filter-btn-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: #f97316; stroke-width: 1.9; stroke-linecap: round; }
+  .filter-btn-icon circle { fill: #fff; stroke: #f97316; stroke-width: 1.9; }
+
+  .filters { display: none; }
+  body.filters-open { overflow: hidden; }
+  body.filters-open .filters { display: block; position: fixed; z-index: 999; left: 0; right: 0; bottom: 0; top: auto; width: 100%; max-height: 86vh; max-height: 86dvh; margin: 0; padding: 14px 18px calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -10px 32px rgba(15,23,42,.3); transform: none; opacity: 1; visibility: visible; pointer-events: auto; animation: filter-sheet-in .22s ease-out; }
+  body.filters-open .filters.hide { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
+  .filters-backdrop { display: block; position: fixed; inset: 0; z-index: 998; background: rgba(15,23,42,.48); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility .2s ease; }
+  body.filters-open .filters-backdrop { opacity: 1; visibility: visible; }
+  body.filters-open .filters-close { display: flex; align-items: center; justify-content: center; position: absolute; top: 10px; right: 12px; z-index: 3; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #f3f4f6; color: #374151; font-family: inherit; font-size: 25px; font-weight: 400; line-height: 1; cursor: pointer; }
+  body.filters-open .filters form h3 { padding-right: 36px; }
+}
+
+@keyframes filter-sheet-in {
+  from { transform: translateY(28px); opacity: .55; }
+  to { transform: translateY(0); opacity: 1; }
+}

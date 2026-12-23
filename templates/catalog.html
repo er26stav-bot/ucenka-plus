@@ -2,7 +2,8 @@
 {% block title %}Каталог — Уценка Плюс{% endblock %}
 {% block content %}
 <div class="container catalog-layout">
-  <aside class="filters">
+  <aside class="filters" id="catalog-filters" aria-label="Фильтры товаров">
+    <button type="button" class="filters-close" id="close-filters" aria-label="Закрыть фильтры">×</button>
     <form method="get" action="/catalog">
       <h3>Фильтры</h3>
       <label>Поиск<input type="text" name="q" value="{{ filters.q }}"></label>
@@ -14,8 +15,15 @@
       <button type="submit" class="btn btn-primary">Применить</button><a href="/catalog" class="btn btn-ghost">Сбросить</a>
     </form>
   </aside>
+  <div class="filters-backdrop" id="filters-backdrop" aria-hidden="true"></div>
   <section class="catalog-main">
-    <h1>Каталог <span class="count">({{ products|length }})</span></h1>
+    <div class="catalog-head">
+      <h1>Каталог <span class="count">({{ products|length }})</span></h1>
+      <button type="button" class="mobile-filter-btn" id="open-filters" aria-controls="catalog-filters" aria-expanded="false">
+        <svg class="filter-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+        <span>Фильтры</span>
+      </button>
+    </div>
     {% if active_group %}
       <div class="sub-chips">
         <a href="/catalog?group={{ active_group.slug }}" class="sub-chip {% if not active_sub %}active{% endif %}">Все в «{{ active_group.name }}»</a>
