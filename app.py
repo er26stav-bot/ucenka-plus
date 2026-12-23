@@ -78,6 +78,8 @@ GROUPS = [
     {"slug": "gifts_men", "name": "Подарки для мужчин", "emoji": "🎁", "sub": []},
 ]
 
+PLUMBING_BLACKLIST = ["чайник", "термопот", "блендер", "мясоруб", "утюг", "фен", "весы", "тостер", "аэрогрил", "вентилятор", "увлажнител", "соковыжим", "кофевар", "вафельниц", "эпилятор", "машинка для стрижки", "отпариват", "измельчител", "пылесос", "радиатор", "конвектор", "обогреват", "микроволнов", "духовой шкаф", "вытяжк", "посудомоеч", "стиральн", "холодильник"]
+
 LARGE_KEYWORDS = ["стиральн", "сушильн", "холодильник", "морозильн", "посудомоеч", "духовой шкаф", "вытяжк", "плита", "панель", "газовая панел"]
 SMALL_KEYWORDS = ["чайник", "утюг", "фен", "кухонные весы", "блендер", "мясорубк", "тостер", "аэрогрил", "вентилятор", "увлажнител", "весы", "соковыжималк", "кофеварк", "вафельниц", "термопот", "эпилятор", "машинка для стрижки", "отпариват", "измельчител"]
 WOMEN_KEYWORDS = ["фен", "фен-расчес", "стайлер", "выпрямител", "щипцы", "увлажнител", "отпариват", "эпилятор", "напольные весы"]
@@ -155,6 +157,7 @@ def is_product_in_group(p, group_slug):
     cat = (p.category.name or "").lower() if p.category else ""
     text = n + " " + cat
     if group_slug == "all": return True
+    if group_slug == "plumbing" and any(k in text for k in PLUMBING_BLACKLIST): return False
     if group_slug == "large": return any(k in text for k in LARGE_KEYWORDS)
     if group_slug == "small": return any(k in text for k in SMALL_KEYWORDS)
     if group_slug == "gifts_women": return any(k in text for k in WOMEN_KEYWORDS)
@@ -230,6 +233,30 @@ def check_admin():
     auth = request.authorization
     return bool(auth and auth.username == "admin" and auth.password == os.environ.get("ADMIN_PASS", "change-me"))
 
+
+
+def _calc_group_icons():
+    if "_cached_group_icons" in app.config:
+        return app.config["_cached_group_icons"], app.config["_cached_sub_icons"]
+    prods = Product.query.all()
+    gi, si = {}, {}
+    for g in GROUPS:
+        gi[g["slug"]] = None
+        for p in prods:
+            if p.images and len(p.images) > 0 and is_product_in_group(p, g["slug"]):
+                gi[g["slug"]] = p.images[0]
+                break
+    for g in GROUPS:
+        for s_slug, _, _ in g["sub"]:
+            si[s_slug] = None
+            for p in prods:
+                if p.images and len(p.images) > 0 and is_product_in_sub(p, s_slug):
+                    si[s_slug] = p.images[0]
+                    break
+    app.config["_cached_group_icons"] = gi
+    app.config["_cached_sub_icons"] = si
+    return gi, si
+
 @app.context_processor
 def inject_globals():
     return {
@@ -237,7 +264,7 @@ def inject_globals():
         "PHONE": "+7 934 010-77-70", "PHONE_RAW": "+79340107770",
         "HOURS": "Ежедневно 10:00–20:00", "STORE": "Уценка Плюс",
         "SLOGAN": "Сэкономь на коробке — потрать с пользой!",
-        "GROUPS": GROUPS, "current_user": get_user(),
+        "GROUPS": GROUPS, "group_icons": _calc_group_icons()[0], "sub_icons": _calc_group_icons()[1], "current_user": get_user(),
         "fav_count": len(get_fav_ids()), "cart_count": sum((c.qty or 1) for c in get_cart_items()),
     }
 

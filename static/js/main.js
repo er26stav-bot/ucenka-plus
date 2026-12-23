@@ -58,3 +58,44 @@ document.addEventListener('DOMContentLoaded', () => {
     else alert('Ошибка: ' + (data.error || ''));
   });
 });
+
+
+// === FIX: скрытие/показ шапки при скролле ===
+(function(){
+  var header = document.getElementById('site-header');
+  if (!header) return;
+  var lastY = window.scrollY || 0;
+  var ticking = false;
+  function onScroll(){
+    var y = window.scrollY || 0;
+    if (y < 90) {
+      header.classList.remove('hide');
+    } else if (y > lastY + 5) {
+      header.classList.add('hide');
+    } else if (y < lastY - 5) {
+      header.classList.remove('hide');
+    }
+    lastY = y;
+    ticking = false;
+  }
+  window.addEventListener('scroll', function(){
+    if (!ticking) { window.requestAnimationFrame(onScroll); ticking = true; }
+  }, {passive: true});
+})();
+
+// === FIX: toggleFav с SVG-сердечком ===
+async function toggleFav(pid, btn) {
+  const r = await fetch('/api/fav/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({product_id: pid})});
+  const d = await r.json();
+  if (d.ok) {
+    if (btn) {
+      btn.classList.toggle('active', d.in_fav);
+      const svg = btn.querySelector('.heart-icon');
+      if (svg) svg.classList.toggle('active', d.in_fav);
+      const txt = btn.querySelector('.fav-text');
+      if (txt) txt.textContent = d.in_fav ? 'В избранном' : 'В избранное';
+    }
+    const badge = document.querySelector('a[href="/favorites"] .badge');
+    if (badge) badge.textContent = d.count;
+  }
+}

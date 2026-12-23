@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-<header class="header">
+<header class="header" id="site-header">
   <div class="container header-top">
     <a href="/" class="logo">
       <svg width="168" height="44" viewBox="0 0 220 56" xmlns="http://www.w3.org/2000/svg">
@@ -37,12 +37,12 @@
   <div class="container cat-strip">
     <div class="cat-row">
       {% for g in GROUPS[:5] %}
-      <a href="/catalog?group={{ g.slug }}" class="cat-chip {% if request.args.get('group') == g.slug %}active{% endif %}"><span class="cat-ico">{{ g.emoji }}</span><span>{{ g.name }}</span></a>
+      <a href="/catalog?group={{ g.slug }}" class="cat-chip {% if request.args.get('group') == g.slug %}active{% endif %}">{% if group_icons.get(g.slug) %}<img src="{{ group_icons[g.slug] }}" class="cat-ico-img" alt="{{ g.name }}" loading="lazy">{% else %}<span class="cat-ico">{{ g.emoji }}</span>{% endif %}<span>{{ g.name }}</span></a>
       {% endfor %}
     </div>
     <div class="cat-row">
       {% for g in GROUPS[5:] %}
-      <a href="/catalog?group={{ g.slug }}" class="cat-chip {% if request.args.get('group') == g.slug %}active{% endif %}"><span class="cat-ico">{{ g.emoji }}</span><span>{{ g.name }}</span></a>
+      <a href="/catalog?group={{ g.slug }}" class="cat-chip {% if request.args.get('group') == g.slug %}active{% endif %}">{% if group_icons.get(g.slug) %}<img src="{{ group_icons[g.slug] }}" class="cat-ico-img" alt="{{ g.name }}" loading="lazy">{% else %}<span class="cat-ico">{{ g.emoji }}</span>{% endif %}<span>{{ g.name }}</span></a>
       {% endfor %}
     </div>
   </div>
