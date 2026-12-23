@@ -1,9 +1,11 @@
 import os
 import re
 import json
+import html
 import uuid
 import shutil
 import urllib.request
+import urllib.parse
 import requests
 from datetime import datetime, timedelta
 
@@ -208,13 +210,16 @@ def get_cart_items():
     u = get_user()
     return CartItem.query.filter_by(user_id=u.id).all() if u else CartItem.query.filter_by(guest_token=get_guest_token()).all()
 
-def send_telegram(text):
+def send_telegram(text, reply_markup=None):
     token = os.environ.get("TELEGRAM_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id: return False
     try:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        req = urllib.request.Request(url, data=json.dumps({"chat_id": chat_id, "text": text, "parse_mode": "HTML"}).encode("utf-8"), headers={"Content-Type": "application/json"})
+        payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=8) as r: return r.status == 200
     except Exception: return False
 
@@ -224,6 +229,109 @@ def send_ntfy(text):
         req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=text.replace("<b>", "").replace("</b>", "").encode("utf-8"), method="POST", headers={"Content-Type": "text/plain; charset=utf-8"})
         with urllib.request.urlopen(req, timeout=8) as r: return r.status == 200
     except Exception: return False
+
+def normalize_phone_digits(phone):
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if digits.startswith("8") and len(digits) == 11:
+        digits = "7" + digits[1:]
+    if len(digits) == 10:
+        digits = "7" + digits
+    return digits
+
+def format_money_rub(value):
+    return f"{int(round(float(value or 0))):,}".replace(",", " ") + " руб."
+
+def format_phone_pretty(phone):
+    digits = normalize_phone_digits(phone)
+    if len(digits) == 11:
+        return f"+{digits[0]} {digits[1:4]} {digits[4:7]}-{digits[7:9]}-{digits[9:11]}"
+    return str(phone or "")
+
+def build_contact_links(name, phone):
+    """Текст и inline-кнопки для связи с покупателем из уведомления."""
+    digits = normalize_phone_digits(phone)
+    if not digits:
+        return None, "", ""
+    greeting = urllib.parse.quote(f"Здравствуйте, {name}! Это магазин «Уценка Плюс» по поводу вашего заказа на сайте.", safe="")
+    wa_url = f"https://wa.me/{digits}?text={greeting}"
+    tg_url = f"https://t.me/+{digits}"
+    max_url = "https://max.ru/"
+    markup = {"inline_keyboard": [[
+        {"text": "💬 WhatsApp", "url": wa_url},
+        {"text": "✈️ Telegram", "url": tg_url},
+        {"text": "🟣 MAX", "url": max_url},
+    ]]}
+    html_links = (
+        "<b>Связаться с покупателем:</b>\n"
+        f'<a href="{html.escape(wa_url, quote=True)}">💬 WhatsApp</a> · '
+        f'<a href="{html.escape(tg_url, quote=True)}">✈️ Telegram</a> · '
+        f'<a href="{max_url}">🟣 MAX</a>\n'
+        f"MAX: откройте приложение и найдите чат по номеру +{digits}."
+    )
+    plain_links = (
+        "Связаться с покупателем:\n"
+        f"WhatsApp: {wa_url}\n"
+        f"Telegram: {tg_url}\n"
+        f"MAX: {max_url}\n"
+        f"В MAX откройте приложение и найдите чат по номеру +{digits}."
+    )
+    return markup, html_links, plain_links
+
+def build_lead_notification(lead, prod=None):
+    name = html.escape(str(lead.name or ""))
+    digits = normalize_phone_digits(lead.phone)
+    phone_text = html.escape(format_phone_pretty(lead.phone))
+    phone_html = f'<a href="tel:+{digits}">{phone_text}</a>' if digits else phone_text
+    html_lines = ["<b>🛒 НОВАЯ ЗАЯВКА С САЙТА «Уценка Плюс»</b>", f"Имя: <b>{name}</b>", f"Телефон: {phone_html}"]
+    plain_lines = ["🛒 НОВАЯ ЗАЯВКА С САЙТА «Уценка Плюс»", f"Имя: {lead.name or ''}", f"Телефон: {format_phone_pretty(lead.phone)}"]
+    if prod:
+        prod_name = html.escape(str(prod.name or ""))
+        price = format_money_rub(prod.price)
+        html_lines.append(f"Товар: <b>{prod_name}</b> — {price}")
+        plain_lines.append(f"Товар: {prod.name} — {price}")
+    comment = (lead.comment or "").strip()
+    if comment:
+        html_lines.append(f"Комментарий: {html.escape(comment)}")
+        plain_lines.append(f"Комментарий: {comment}")
+    markup, html_contacts, plain_contacts = build_contact_links(lead.name, lead.phone)
+    if markup:
+        html_lines += ["", html_contacts]
+        plain_lines += ["", plain_contacts]
+    return "\n".join(html_lines), "\n".join(plain_lines), markup
+
+def build_order_notification(order, item_rows):
+    name = html.escape(str(order.customer_name or ""))
+    digits = normalize_phone_digits(order.phone)
+    phone_text = html.escape(format_phone_pretty(order.phone))
+    phone_html = f'<a href="tel:+{digits}">{phone_text}</a>' if digits else phone_text
+    html_lines = [
+        "<b>🛒 НОВЫЙ ЗАКАЗ С САЙТА «Уценка Плюс»</b>",
+        f"Заказ №{order.id}",
+        f"Имя: <b>{name}</b>",
+        f"Телефон: {phone_html}",
+        "",
+        "<b>Состав заказа:</b>",
+    ]
+    plain_lines = ["🛒 НОВЫЙ ЗАКАЗ С САЙТА «Уценка Плюс»", f"Заказ №{order.id}", f"Имя: {order.customer_name or ''}", f"Телефон: {format_phone_pretty(order.phone)}", "", "Состав заказа:"]
+    for n, row in enumerate(item_rows, 1):
+        line_total = float(row["price"] or 0) * row["qty"]
+        html_lines.append(f"{n}. {html.escape(str(row['name'] or ''))} — {row['qty']} шт. × {format_money_rub(row['price'])} = <b>{format_money_rub(line_total)}</b>")
+        plain_lines.append(f"{n}. {row['name']} — {row['qty']} шт. × {format_money_rub(row['price'])} = {format_money_rub(line_total)}")
+    total_text = format_money_rub(order.total_amount)
+    html_lines += ["", f"<b>Итого: {total_text}</b>"]
+    plain_lines += ["", f"Итого: {total_text}"]
+    if order.comment:
+        html_lines.append(f"Комментарий: {html.escape(order.comment)}")
+        plain_lines.append(f"Комментарий: {order.comment}")
+    delivery = {"pickup": "Самовывоз", "delivery": "Доставка по Ставрополю"}.get(order.delivery_method, order.delivery_method or "")
+    if delivery:
+        html_lines.append(f"Получение: {html.escape(str(delivery))}")
+        plain_lines.append(f"Получение: {delivery}")
+    markup, html_contacts, plain_contacts = build_contact_links(order.customer_name, order.phone)
+    if markup:
+        html_lines += ["", html_contacts]
+        plain_lines += ["", plain_contacts]
+    return "\n".join(html_lines), "\n".join(plain_lines), markup
 
 def get_db_path():
     uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
@@ -467,18 +575,23 @@ def api_order():
     name, phone = (data.get("name") or "").strip(), (data.get("phone") or "").strip()
     items = get_cart_items()
     if not name or not phone or not items: return jsonify({"ok": False, "error": "Заполните данные и корзину"}), 400
-    total = sum(i.product.price * i.qty for i in items if i.product)
+    item_rows = []
+    for it in items:
+        p = it.product
+        if p:
+            item_rows.append({"id": p.id, "name": p.name, "price": p.price or 0, "qty": max(1, int(it.qty or 1))})
+    total = sum(row["price"] * row["qty"] for row in item_rows)
     u = get_user()
     order = Order(user_id=u.id if u else None, customer_name=name, phone=phone, comment=(data.get("comment") or "").strip(), delivery_method=(data.get("delivery") or "pickup"), total_amount=round(total, 2))
     db.session.add(order); db.session.flush()
-    lines = ["<b>НОВЫЙ ЗАКАЗ С САЙТА «Уценка Плюс»</b>", f"Имя: {name}", f"Телефон: {phone}", f"Сумма: {int(total)} руб."]
     for it in items:
         db.session.add(OrderItem(order_id=order.id, product_id=it.product.id, name=it.product.name, price=it.product.price, qty=it.qty))
         db.session.add(Lead(product_id=it.product.id, name=name, phone=phone, comment=f"Заказ #{order.id}"))
         db.session.delete(it)
+    html_text, plain_text, markup = build_order_notification(order, item_rows)
     db.session.commit()
-    send_telegram("\n".join(lines))
-    send_ntfy("\n".join(lines).replace("<b>", "").replace("</b>", ""))
+    send_telegram(html_text, reply_markup=markup)
+    send_ntfy(plain_text)
     return jsonify({"ok": True, "order_id": order.id})
 
 @app.route("/product/<int:pid>/review", methods=["POST"])
@@ -510,10 +623,9 @@ def api_lead():
     lead = Lead(product_id=data.get("product_id"), name=name, phone=phone, comment=(data.get("comment") or "").strip())
     db.session.add(lead); db.session.commit()
     prod = db.session.get(Product, lead.product_id) if lead.product_id else None
-    lines = ["НОВАЯ ЗАЯВКА С САЙТА «Уценка Плюс»", f"Имя: {name}", f"Телефон: {phone}"]
-    if prod: lines.append(f"Товар: {prod.name} — {int(prod.price)} руб.")
-    send_telegram("\n".join(lines))
-    send_ntfy("\n".join(lines))
+    html_text, plain_text, markup = build_lead_notification(lead, prod)
+    send_telegram(html_text, reply_markup=markup)
+    send_ntfy(plain_text)
     return jsonify({"ok": True})
 
 @app.route("/test-notify")
