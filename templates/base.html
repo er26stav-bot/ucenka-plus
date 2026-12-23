@@ -8,18 +8,7 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <header class="header" id="site-header">
-  <svg class="category-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-    <symbol id="cat-icon-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></symbol>
-    <symbol id="cat-icon-kitchen" viewBox="0 0 24 24"><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7z"/><path d="M2.5 10h19"/><path d="M9 10V8.5a3 3 0 0 1 6 0V10"/><path d="M8 5.5c0-1 1-1.2 1-2.2M12 5.5c0-1 1-1.2 1-2.2M16 5.5c0-1 1-1.2 1-2.2"/></symbol>
-    <symbol id="cat-icon-home" viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8"/><path d="M5 9v11h14V9"/><path d="M9.5 20v-6h5v6"/></symbol>
-    <symbol id="cat-icon-plumbing" viewBox="0 0 24 24"><path d="M12 3.3S6.2 9.7 6.2 14.2a5.8 5.8 0 0 0 11.6 0C17.8 9.7 12 3.3 12 3.3Z"/><path d="M9.2 14.7a2.8 2.8 0 0 0 2.8 2.8"/></symbol>
-    <symbol id="cat-icon-electronics" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8 21h8M12 16.5V21"/></symbol>
-    <symbol id="cat-icon-large" viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2.2"/><circle cx="12" cy="13.2" r="4.6"/><circle cx="7.4" cy="6.5" r=".9" fill="currentColor" stroke="none"/><path d="M9.8 13.2a2.2 2.2 0 0 1 4.4 0"/></symbol>
-    <symbol id="cat-icon-small" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5"/><path d="M7 8h10v2.8a5 5 0 0 1-10 0V8Z"/><path d="M12 15.8V21"/></symbol>
-    <symbol id="cat-icon-gifts_women" viewBox="0 0 24 24"><path d="M12 20.2S4.5 15.4 4.5 9.8A4.2 4.2 0 0 1 12 6.9a4.2 4.2 0 0 1 7.5 2.9c0 5.6-7.5 10.4-7.5 10.4Z"/></symbol>
-    <symbol id="cat-icon-gifts_men" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M3 9h18M12 9v11.5"/><path d="M12 9H8.7a2.2 2.2 0 1 1 0-4.4C11.3 4.6 12 9 12 9Zm0 0h3.3a2.2 2.2 0 1 0 0-4.4C12.7 4.6 12 9 12 9Z"/></symbol>
-  </svg>
-  {% set category_menu_short = {'large': 'Крупная техника', 'small': 'Мелкая техника', 'gifts_women': 'Подарки девушкам', 'gifts_men': 'Подарки мужчинам'} %}
+  {% set category_menu_short = {'large': 'Крупная техника', 'small': 'Мелкая техника'} %}
   <div class="container header-top">
     <a href="/" class="logo">
       <svg width="168" height="44" viewBox="0 0 220 56" xmlns="http://www.w3.org/2000/svg">
@@ -48,10 +37,10 @@
   </div>
   <div class="container cat-strip">
     <nav class="cat-row" aria-label="Категории товаров">
-      {% for g in GROUPS %}
-      <a href="/catalog?group={{ g.slug }}" class="cat-chip {% if request.args.get('group') == g.slug %}active{% endif %}" title="{{ g.name }}" aria-label="{{ g.name }}">
-        <span class="cat-ico-icon cat-ico-{{ g.slug }}" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#cat-icon-{{ g.slug }}"></use></svg></span>
+      {% for g in GROUPS if g.slug != 'electronics' %}
+      <a href="/catalog?group={{ g.slug }}" class="cat-chip cat-tile-{{ g.slug }} {% if request.args.get('group') == g.slug %}active{% endif %}" title="{{ g.name }}" aria-label="{{ g.name }}">
         <span class="cat-label">{{ category_menu_short.get(g.slug, g.name) }}</span>
+        <img class="cat-photo" src="/static/img/categories/{{ g.slug }}.png" alt="" loading="eager" decoding="async" draggable="false">
       </a>
       {% endfor %}
     </nav>

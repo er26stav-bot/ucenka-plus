@@ -283,7 +283,6 @@ a { color: inherit; text-decoration: none; }
 .cat-strip { padding:6px 12px; overflow-x:auto; }
 .cat-row { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; }
 .cat-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; background:#f3f4f6; color:#111; text-decoration:none; font-size:13px; font-weight:600; white-space:nowrap; }
-.cat-chip.active, .cat-chip:hover { background:#ffedd5; color:#c2410c; }
 .sub-chips { display:flex; gap:8px; overflow-x:auto; margin-bottom:12px; padding-bottom:4px; }
 .sub-chip { padding:5px 10px; border-radius:16px; background:#eef2ff; color:#3730a3; text-decoration:none; font-size:12px; white-space:nowrap; }
 .sub-chip.active { background:#4f46e5; color:#fff; }
@@ -337,29 +336,37 @@ a { color: inherit; text-decoration: none; }
   .phone-link { font-size: 12px; }
 }
 
-/* === Компактное меню категорий в стиле маркетплейсов === */
-.category-sprite { position:absolute; width:0; height:0; overflow:hidden; }
+/* === Цветные 3D-плитки категорий с фотографиями товаров, как на маркетплейсах === */
 .show-mobile { display:none; }
 .header-top { gap:10px; padding-top:6px; padding-bottom:6px; }
 .search input { min-width:0; }
 .header-actions { gap:8px; font-size:13px; }
-.cat-strip { padding:1px 12px 5px; overflow-x:auto; scrollbar-width:none; -ms-overflow-style:none; }
-.cat-strip::-webkit-scrollbar { display:none; }
-.cat-row { display:flex; align-items:center; gap:6px; overflow-x:auto; padding:1px 0 2px; scrollbar-width:none; -ms-overflow-style:none; scroll-snap-type:x proximity; }
+.cat-strip { padding:3px 12px 9px; overflow:visible; }
+.cat-row { display:flex; align-items:flex-start; gap:10px; overflow-x:auto; padding:2px 1px 8px; scrollbar-width:none; -ms-overflow-style:none; scroll-snap-type:x proximity; }
 .cat-row::-webkit-scrollbar { display:none; }
-.cat-chip { flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; padding:3px 9px 3px 4px; border-radius:999px; background:#f5f7fa; color:#1f2937; text-decoration:none; font-size:12px; font-weight:600; line-height:1.2; white-space:nowrap; scroll-snap-align:start; transition:background .15s ease,color .15s ease; }
-.cat-chip.active, .cat-chip:hover { background:#ffedd5; color:#c2410c; }
-.cat-ico-icon { width:24px; height:24px; padding:3px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; flex:0 0 24px; }
-.cat-ico-icon svg { width:18px; height:18px; display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.cat-ico-all { background:#eef2f7; color:#475569; }
-.cat-ico-kitchen { background:#ffedd5; color:#ea580c; }
-.cat-ico-home { background:#e0f2fe; color:#0284c7; }
-.cat-ico-plumbing { background:#ccfbf1; color:#0d9488; }
-.cat-ico-electronics { background:#ede9fe; color:#7c3aed; }
-.cat-ico-large { background:#dcfce7; color:#15803d; }
-.cat-ico-small { background:#ffe4e6; color:#e11d48; }
-.cat-ico-gifts_women { background:#fce7f3; color:#db2777; }
-.cat-ico-gifts_men { background:#dbeafe; color:#2563eb; }
+.cat-chip { position:relative; flex:0 0 auto; display:block; width:104px; height:104px; padding:0; border:0; border-radius:19px; overflow:hidden; text-decoration:none; color:#fff; font-size:12px; font-weight:800; line-height:1.08; white-space:normal; scroll-snap-align:start; isolation:isolate; transform:translateY(-1px); --edge:rgba(0,0,0,.25); background:linear-gradient(145deg,var(--tile-1),var(--tile-2)); box-shadow:inset 0 1px 0 rgba(255,255,255,.48), inset 0 -3px 4px rgba(0,0,0,.13), 0 3px 0 var(--tile-edge), 0 6px 9px rgba(15,23,42,.2); transition:transform .16s ease, box-shadow .16s ease, filter .16s ease; }
+.cat-chip::before { content:""; position:absolute; inset:0; z-index:0; border-radius:inherit; pointer-events:none; background:radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.36), transparent 52%); }
+.cat-chip:hover { transform:translateY(-3px); filter:saturate(1.08) brightness(1.03); box-shadow:inset 0 1px 0 rgba(255,255,255,.52), inset 0 -3px 4px rgba(0,0,0,.12), 0 5px 0 var(--tile-edge), 0 9px 14px rgba(15,23,42,.24); }
+.cat-chip:active { transform:translateY(1px); box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 3px rgba(0,0,0,.14), 0 1px 0 var(--tile-edge), 0 3px 5px rgba(15,23,42,.2); }
+.cat-chip.active { transform:translateY(-2px); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -3px 4px rgba(0,0,0,.12), 0 4px 0 var(--tile-edge), 0 7px 11px rgba(15,23,42,.22), 0 0 0 3px #fff, 0 0 0 5px #fb923c; }
+.cat-label { position:absolute; top:8px; left:9px; right:6px; z-index:2; display:block; color:inherit; font-weight:800; letter-spacing:-.1px; text-align:left; white-space:normal; overflow-wrap:break-word; text-shadow:0 1px 2px rgba(0,0,0,.22); }
+.cat-photo { position:absolute; z-index:1; right:4px; bottom:2px; width:68px; height:62px; object-fit:contain; object-position:right bottom; pointer-events:none; user-select:none; filter:drop-shadow(0 3px 3px rgba(0,0,0,.26)); }
+.cat-tile-all { --tile-1:#ff9a42; --tile-2:#f24a00; --tile-edge:#b63800; }
+.cat-tile-kitchen { --tile-1:#ffd84f; --tile-2:#ff9f00; --tile-edge:#bb6c00; color:#3b2300; }
+.cat-tile-kitchen .cat-label { text-shadow:0 1px 0 rgba(255,255,255,.25); }
+.cat-tile-home { --tile-1:#40baf7; --tile-2:#1468e8; --tile-edge:#0d45a5; }
+.cat-tile-plumbing { --tile-1:#22d4c8; --tile-2:#008b9b; --tile-edge:#006472; }
+.cat-tile-large { --tile-1:#8f82ff; --tile-2:#4b3de1; --tile-edge:#3427ac; }
+.cat-tile-small { --tile-1:#35d987; --tile-2:#0c9e61; --tile-edge:#087348; }
+.cat-tile-gifts_women { --tile-1:#ff70b4; --tile-2:#da1d6d; --tile-edge:#a90e4e; }
+.cat-tile-gifts_men { --tile-1:#3aa7ff; --tile-2:#1653dd; --tile-edge:#0f3aa3; }
+.cat-tile-all .cat-photo { right:5px; height:68px; width:60px; }
+.cat-tile-kitchen .cat-photo { right:8px; height:68px; width:46px; }
+.cat-tile-home .cat-photo { right:12px; height:70px; width:42px; }
+.cat-tile-large .cat-photo { right:9px; height:71px; width:39px; }
+.cat-tile-small .cat-photo { right:3px; height:66px; width:67px; }
+.cat-tile-gifts_women .cat-photo { right:8px; height:68px; width:50px; }
+.cat-tile-gifts_men .cat-photo { right:16px; height:70px; width:30px; }
 
 /* На карточке товара шапка — обычная часть страницы и не всплывает поверх товара. */
 .page-product .header { position:static; transform:none; }
@@ -377,11 +384,18 @@ a { color: inherit; text-decoration: none; }
   .header-actions .city, .header-actions .hide-mobile { display:none; }
   .show-mobile { display:inline; }
   .header-actions .h-btn, .header-actions .phone-link { font-size:11.5px; }
-  .cat-strip { padding:0 10px 5px; }
-  .cat-row { gap:5px; padding-bottom:1px; }
-  .cat-chip { padding:3px 8px 3px 4px; gap:4px; font-size:11px; }
-  .cat-ico-icon { width:22px; height:22px; padding:3px; border-radius:7px; flex-basis:22px; }
-  .cat-ico-icon svg { width:16px; height:16px; }
+  .cat-strip { padding:2px 10px 6px; }
+  .cat-row { gap:8px; padding:1px 1px 6px; }
+  .cat-chip { width:94px; height:94px; border-radius:17px; font-size:11px; }
+  .cat-label { top:7px; left:8px; right:5px; }
+  .cat-photo { height:56px; width:62px; }
+  .cat-tile-all .cat-photo { height:61px; width:54px; }
+  .cat-tile-kitchen .cat-photo { height:61px; width:42px; }
+  .cat-tile-home .cat-photo { height:63px; width:38px; }
+  .cat-tile-large .cat-photo { height:64px; width:35px; }
+  .cat-tile-small .cat-photo { height:59px; width:60px; }
+  .cat-tile-gifts_women .cat-photo { height:61px; width:45px; }
+  .cat-tile-gifts_men .cat-photo { height:63px; width:27px; }
 }
 
 @media (max-width: 420px) {
