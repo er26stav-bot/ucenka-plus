@@ -721,6 +721,8 @@ class ProtectedModelView(ModelView):
 
 class ProductAdminView(ProtectedModelView):
     form_columns = ('name', 'category', 'brand', 'price', 'ozon_price', 'wb_price', 'quantity', 'defect_description', 'characteristics', 'images', 'source_url')
+    column_searchable_list = ('name', 'brand')
+    page_size = 50
     # SQLAlchemy Float по какой-то причине не попадал в автоформу Flask-Admin;
     # явно задаём FloatField, чтобы цены можно было менять в карточке товара.
     form_overrides = {'price': FloatField, 'ozon_price': FloatField, 'wb_price': FloatField}
