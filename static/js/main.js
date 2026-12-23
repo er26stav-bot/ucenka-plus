@@ -63,12 +63,16 @@ document.addEventListener('DOMContentLoaded', () => {
 // === FIX: главное меню и фильтры прячутся вниз и всплывают при прокрутке вверх ===
 (function(){
   var header = document.getElementById('site-header');
+  if (!header) return;
+  // В карточке товара шапка обычная: она не закрепляется и не всплывает,
+  // чтобы не перекрывать фото, цену и кнопки при просмотре товара.
+  if (document.body.classList.contains('page-product')) return;
   var filters = document.querySelector('.filters');
   var lastY = window.scrollY || 0;
   var ticking = false;
 
   function syncHeaderHeight(){
-    if (header) document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+    document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
   }
   function setRevealed(revealed){
     if (header) header.classList.toggle('hide', !revealed);

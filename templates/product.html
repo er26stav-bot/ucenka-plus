@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ product.name }} — Уценка Плюс{% endblock %}
+{% block body_class %}page-product{% endblock %}
 {% block content %}
 {% set r = ratings.get(product.id) %}
 <div class="container product-page">
