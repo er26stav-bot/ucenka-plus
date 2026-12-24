@@ -11,7 +11,7 @@
   <div class="photo-search-upload-row">
     <form action="/photo-search" method="post" enctype="multipart/form-data" class="photo-upload-form">
       <label class="btn btn-primary photo-upload-label" for="photo-search-file">📷 Выбрать фото / снять на камеру</label>
-      <input id="photo-search-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()" hidden>
+      <input id="photo-search-file" type="file" name="photo" accept="image/*" onchange="siteSubmitPhotoSearch(this)" hidden>
       <span class="photo-upload-hint">JPG, PNG, WEBP · до 8 МБ</span>
     </form>
     {% if preview %}<div class="photo-query-preview"><img src="{{ preview }}" alt="Ваше фото для поиска"><span>Ваше фото</span></div>{% endif %}

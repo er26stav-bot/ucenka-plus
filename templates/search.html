@@ -17,7 +17,7 @@
       <label class="search-camera-btn" for="search-page-photo" aria-label="Искать по фотографии" title="Найти по фото">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
       </label>
-      <input id="search-page-photo" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()">
+      <input id="search-page-photo" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="siteSubmitPhotoSearch(this)">
     </form>
     <div class="search-suggestions js-search-suggestions" role="listbox" hidden></div>
   </div>

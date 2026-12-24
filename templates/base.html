@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Уценка Плюс — техника со скидкой в Ставрополе{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261224c">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}?v=20261224c">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/search_compact.css') }}?v=20261224c">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261224d">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}?v=20261224d">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/search_compact.css') }}?v=20261224d">
 </head>
 <body class="{% block body_class %}{% endblock %}" data-page="{% if request.path == '/' %}home{% elif request.path == '/search' %}search{% else %}other{% endif %}" data-authenticated="{{ '1' if current_user else '0' }}">
 <header class="header" id="site-header">
@@ -33,7 +33,7 @@
         <label class="search-camera-btn" for="site-photo-input" aria-label="Искать по фотографии" title="Найти по фото">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
         </label>
-        <input id="site-photo-input" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()">
+        <input id="site-photo-input" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="siteSubmitPhotoSearch(this)">
       </form>
       <div class="search-suggestions js-search-suggestions" role="listbox" hidden></div>
     </div>
@@ -107,8 +107,8 @@
     </form>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/main.js') }}?v=20261224c"></script>
-<script src="{{ url_for('static', filename='js/features.js') }}?v=20261224c"></script>
-<script src="{{ url_for('static', filename='js/search_live.js') }}?v=20261224c"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=20261224d"></script>
+<script src="{{ url_for('static', filename='js/features.js') }}?v=20261224d"></script>
+<script src="{{ url_for('static', filename='js/search_live.js') }}?v=20261224d"></script>
 </body>
 </html>

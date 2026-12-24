@@ -223,4 +223,19 @@
     var preferred = isSearchPage ? (document.querySelector('.js-search-area[data-search-role="page"]') || areas[0]) : areas[0];
     setTimeout(function () { onQueryInput(initial, preferred, true); }, 30);
   }
+  // Показываем понятный индикатор на время локального OCR/CLIP-распознавания фото.
+  window.siteSubmitPhotoSearch = function (input) {
+    if (!input || !input.files || !input.files[0]) return;
+    var ov = document.getElementById('photo-processing-overlay');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'photo-processing-overlay'; ov.className = 'photo-processing-overlay'; ov.setAttribute('role', 'status'); ov.setAttribute('aria-live', 'polite');
+      var sp = document.createElement('div'); sp.className = 'photo-processing-spinner'; sp.setAttribute('aria-hidden', 'true');
+      var st = document.createElement('strong'); st.textContent = 'Ищем товар по фотографии…';
+      var sm = document.createElement('small'); sm.textContent = 'Распознаём название и модель, сравниваем форму и цвет с каталогом. Это может занять несколько секунд.';
+      ov.append(sp, st, sm); document.body.appendChild(ov);
+    }
+    ov.classList.add('show');
+    setTimeout(function () { input.form.submit(); }, 60);
+  };
+  window.addEventListener('pageshow', function () { var ov = document.getElementById('photo-processing-overlay'); if (ov) ov.classList.remove('show'); });
 })();
