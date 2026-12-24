@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Уценка Плюс — техника со скидкой в Ставрополе{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <header class="header" id="site-header">
@@ -21,10 +23,18 @@
       </svg>
       <span class="slogan">{{ SLOGAN }}</span>
     </a>
-    <form class="search" action="/catalog" method="get">
-      <input type="text" name="q" placeholder="Поиск по каталогу..." value="{{ request.args.get('q', '') }}">
-      <button type="submit">Найти</button>
-    </form>
+    <div class="search-area">
+      <form class="search" action="/catalog" method="get">
+        <input type="text" name="q" placeholder="Поиск по каталогу..." value="{{ request.args.get('q', '') }}" aria-label="Поиск по каталогу">
+        <button type="submit">Найти</button>
+      </form>
+      <form class="photo-search-trigger-form" action="/photo-search" method="post" enctype="multipart/form-data" title="Найти товар по фотографии">
+        <label class="search-camera-btn" for="site-photo-input" aria-label="Искать по фотографии" title="Найти по фото">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>
+        </label>
+        <input id="site-photo-input" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()">
+      </form>
+    </div>
     <div class="header-actions">
       <span class="city">📍 Ставрополь</span>
       <a href="/news" class="h-btn hide-mobile">Новости и акции</a>
@@ -60,6 +70,26 @@
     <div class="footer-col"><strong>Покупателям</strong><a href="/warranty">Гарантия и возврат</a><br><a href="/contacts">Контакты</a></div>
   </div>
 </footer>
+<nav class="bottom-nav" aria-label="Основная навигация">
+  <a href="/" class="bottom-nav-item {% if request.path == '/' %}active{% endif %}" {% if request.path == '/' %}aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.8 12 3l9 7.8v9.7H4.5v-9.7z"/><path d="M9.2 20.5v-7h5.6v7"/></svg><span>Главная</span>
+  </a>
+  <a href="/search" class="bottom-nav-item {% if request.path in ['/search','/catalog'] or request.path.startswith('/photo-search') %}active{% endif %}" {% if request.path == '/search' %}aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Поиск</span>
+  </a>
+  <a href="/bonuses" class="bottom-nav-item bottom-nav-ruble {% if request.path == '/bonuses' %}active{% endif %}" {% if request.path == '/bonuses' %}aria-current="page"{% endif %}>
+    <span class="bottom-ruble-circle" aria-hidden="true">₽</span><span>Бонусы</span>
+  </a>
+  <a href="/favorites" class="bottom-nav-item {% if request.path == '/favorites' %}active{% endif %}">
+    <span class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3S3.8 15.1 3.8 8.8A4.6 4.6 0 0 1 12 5.7a4.6 4.6 0 0 1 8.2 3.1c0 6.3-8.2 11.5-8.2 11.5z"/></svg><span class="bottom-badge {% if not fav_count %}is-empty{% endif %}" data-fav-count>{{ fav_count }}</span></span><span>Избранное</span>
+  </a>
+  <a href="/cart" class="bottom-nav-item {% if request.path == '/cart' %}active{% endif %}">
+    <span class="bottom-nav-icon-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span class="bottom-badge {% if not cart_count %}is-empty{% endif %}" data-cart-count>{{ cart_count }}</span></span><span>Корзина</span>
+  </a>
+  <a href="{% if current_user %}/account{% else %}/login{% endif %}" class="bottom-nav-item {% if request.path in ['/account','/login','/register'] %}active{% endif %}">
+    {% if avatar_url %}<img class="bottom-avatar" src="{{ avatar_url }}" alt="">{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>{% endif %}<span>{% if current_user %}Профиль{% else %}Войти{% endif %}</span>
+  </a>
+</nav>
 <div class="modal" id="buy-modal">
   <div class="modal-content">
     <button class="modal-close" onclick="closeBuyModal()">×</button>
@@ -76,5 +106,6 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script src="{{ url_for('static', filename='js/features.js') }}"></script>
 </body>
 </html>

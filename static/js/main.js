@@ -11,15 +11,18 @@ function closeBuyModal() { document.getElementById('buy-modal')?.classList.remov
 async function addToCart(pid) {
   const r = await fetch('/api/cart/add', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({product_id: pid, qty: 1})});
   const d = await r.json();
-  if (d.ok) alert('Товар добавлен в корзину! Товаров в корзине: ' + d.cart_count);
+  if (d.ok) {
+    if (window.updateCartUI) window.updateCartUI(d);
+    if (window.showSiteToast) window.showSiteToast('Товар добавлен в корзину');
+    else alert('Товар добавлен в корзину! Товаров в корзине: ' + d.count);
+  }
 }
 async function toggleFav(pid, btn) {
   const r = await fetch('/api/fav/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({product_id: pid})});
   const d = await r.json();
   if (d.ok) {
     if (btn) btn.innerHTML = d.in_fav ? '💖 В избранном' : '❤️ В избранное';
-    const badge = document.querySelector('a[href="/favorites"] .badge');
-    if (badge) badge.textContent = d.count;
+    document.querySelectorAll('a[href="/favorites"] .badge, [data-fav-count]').forEach(function(el){ el.textContent = d.count; el.classList.toggle('is-empty', !Number(d.count)); });
   }
 }
 async function updateCartItem(itemId, qty) {
@@ -144,7 +147,6 @@ async function toggleFav(pid, btn) {
       const txt = btn.querySelector('.fav-text');
       if (txt) txt.textContent = d.in_fav ? 'В избранном' : 'В избранное';
     }
-    const badge = document.querySelector('a[href="/favorites"] .badge');
-    if (badge) badge.textContent = d.count;
+    document.querySelectorAll('a[href="/favorites"] .badge, [data-fav-count]').forEach(function(el){ el.textContent = d.count; el.classList.toggle('is-empty', !Number(d.count)); });
   }
 }

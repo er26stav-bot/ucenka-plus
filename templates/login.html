@@ -2,6 +2,11 @@
 {% block content %}
 <div class="container auth-page">
   <h1>Вход</h1>
+  <div class="auth-benefits">
+    <div class="auth-benefits-icon" aria-hidden="true">🎁</div>
+    <div><strong>Зарегистрируйся, чтобы получать промокоды, новости об акциях и скидках</strong>
+      <p>Нет аккаунта? <a href="/register">Зарегистрироваться</a> — это быстро и бесплатно.</p></div>
+  </div>
   <form method="post" class="auth-form">
     <label>E-mail<input type="email" name="email"></label>
     <label>или телефон<input type="tel" name="phone"></label>
@@ -9,6 +14,6 @@
     <button type="submit" class="btn btn-primary">Войти</button>
   </form>
   <div class="oauth-row"><a class="btn btn-ghost" href="/auth/oauth/google">Google</a><a class="btn btn-ghost" href="/auth/oauth/vk">VK</a></div>
-  <p class="muted">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+  <p class="muted auth-page-note">После входа вы сможете загрузить фото профиля, увидеть историю просмотров и персональные рекомендации.</p>
 </div>
 {% endblock %}

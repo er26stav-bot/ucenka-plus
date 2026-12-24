@@ -1,13 +1,72 @@
 {% extends "base.html" %}
+{% block title %}Личный кабинет — Уценка Плюс{% endblock %}
 {% block content %}
 <div class="container account-page">
-  <h1>Личный кабинет</h1>
-  <form method="post" action="/account/update" class="auth-form">
-    <label>Имя<input type="text" name="name" value="{{ current_user.name or '' }}"></label>
-    <label>Телефон<input type="tel" name="phone" value="{{ current_user.phone or '' }}"></label>
-    <button type="submit" class="btn btn-primary">Сохранить</button>
-  </form>
-  <h2>Мои заказы</h2>
-  {% for o in orders %}<div class="order-card"><b>Заказ #{{ o.id }}</b> — {{ '%.0f'|format(o.total_amount) }} ₽ · {{ o.status }}</div>{% else %}<p class="muted">Заказов пока нет.</p>{% endfor %}
+  <section class="profile-hero">
+    <div class="profile-avatar-wrap" id="profile-avatar-wrap">
+      {% if avatar_url %}<img src="{{ avatar_url }}" alt="Фото профиля {{ current_user.name or 'покупателя' }}" class="profile-avatar-img" id="profile-avatar-img">{% else %}<span class="profile-avatar-fallback" id="profile-avatar-fallback">{{ (current_user.name or current_user.email or current_user.phone or 'П')[:1]|upper }}</span>{% endif %}
+    </div>
+    <div class="profile-info">
+      <span class="profile-eyebrow">ЛИЧНЫЙ КАБИНЕТ</span>
+      <h1>{{ current_user.name or 'Покупатель' }}</h1>
+      <p class="profile-contact">{% if current_user.phone %}📱 {{ format_phone_pretty(current_user.phone) }}{% endif %}{% if current_user.email %}　✉️ {{ current_user.email }}{% endif %}</p>
+      <div class="profile-chips"><span>❤️ Избранное: <b data-fav-count-top>{{ fav_count }}</b></span><span>🛒 В корзине: <b data-cart-count-top>{{ cart_count }}</b></span><span>📦 Заказов: <b>{{ orders|length }}</b></span><span>👀 Просмотрено: <b>{{ recently_viewed|length }}</b></span></div>
+    </div>
+    <div class="profile-avatar-actions">
+      <form method="post" action="/account/avatar" enctype="multipart/form-data" class="avatar-upload-form" id="avatar-upload-form">
+        <label class="btn btn-primary avatar-file-label" for="avatar-file-input">📷 {% if avatar_url %}Изменить фото{% else %}Добавить фото профиля{% endif %}</label>
+        <input id="avatar-file-input" type="file" name="avatar" accept="image/jpeg,image/png,image/webp,image/gif" onchange="previewThenSubmitAvatar(this)" hidden>
+      </form>
+      {% if avatar_url %}<form method="post" action="/account/avatar/delete" class="avatar-delete-form"><button type="submit" class="profile-photo-remove">Удалить фото</button></form>{% endif %}
+      <span class="avatar-hint">JPG, PNG или WEBP · до 8 МБ</span>
+    </div>
+  </section>
+
+  <div class="account-two-cols">
+    <section class="account-card profile-edit-card">
+      <h2>Личные данные</h2>
+      <form method="post" action="/account/update" class="auth-form account-form">
+        <label>Имя<input type="text" name="name" value="{{ current_user.name or '' }}" autocomplete="name"></label>
+        <label>Телефон<input type="tel" name="phone" value="{{ format_phone_pretty(current_user.phone) if current_user.phone else '' }}" autocomplete="tel"></label>
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+      </form>
+    </section>
+    <section class="account-card account-balance-card">
+      <span class="account-balance-label">БАЛАНС БОНУСОВ</span>
+      <div class="account-balance-value">{{ '%.0f'|format(current_user.bonus_balance or 0) }} ₽</div>
+      <p>Смотрите актуальные акции, условия и товары, которые вас интересовали.</p>
+      <a href="/bonuses" class="btn btn-primary">Открыть бонусы и акции →</a>
+    </section>
+  </div>
+
+  <section class="profile-section">
+    <div class="profile-section-head"><h2>Недавно просмотренные</h2><a href="/catalog">Весь каталог →</a></div>
+    {% if recently_viewed %}
+    <div class="profile-products">
+      {% for p in recently_viewed %}
+      <a href="/product/{{ p.id }}" class="profile-product-card">
+        <div class="profile-product-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy" referrerpolicy="no-referrer">{% endif %}{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
+        <div class="profile-product-info"><h3>{{ p.name }}</h3><div class="profile-product-price">{{ '%.0f'|format(p.price) }} ₽</div>{% if p.best_marketplace_price %}<div class="profile-product-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</div>{% endif %}</div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}<div class="profile-empty"><span>👀</span><p>Вы ещё ничего не смотрели. Откройте любой товар — он появится здесь.</p><a href="/catalog" class="btn btn-ghost">Перейти в каталог</a></div>{% endif %}
+  </section>
+
+  <section class="profile-section">
+    <div class="profile-section-head"><h2>Рекомендуем для вас</h2><span class="profile-section-sub">по просмотренным товарам и избранному</span></div>
+    {% if recommended %}<div class="profile-products">
+      {% for p in recommended %}
+      <a href="/product/{{ p.id }}" class="profile-product-card">
+        <div class="profile-product-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy" referrerpolicy="no-referrer">{% endif %}{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
+        <div class="profile-product-info"><h3>{{ p.name }}</h3><div class="profile-product-price">{{ '%.0f'|format(p.price) }} ₽</div>{% if p.best_marketplace_price %}<div class="profile-product-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</div>{% endif %}</div>
+      </a>{% endfor %}
+    </div>{% endif %}
+  </section>
+
+  <section class="profile-section profile-orders-section">
+    <div class="profile-section-head"><h2>Мои заказы</h2></div>
+    {% for o in orders %}<div class="order-card"><b>Заказ #{{ o.id }}</b> — {{ '%.0f'|format(o.total_amount) }} ₽ · {{ o.status }} · {{ o.created_at.strftime('%d.%m.%Y') if o.created_at else '' }}</div>{% else %}<p class="profile-empty-text">Заказов пока нет.</p>{% endfor %}
+  </section>
 </div>
 {% endblock %}

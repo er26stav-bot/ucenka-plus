@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Бонусы и акции — Уценка Плюс{% endblock %}
+{% block content %}
+<div class="container bonuses-page">
+  <section class="bonuses-hero">
+    <div class="bonuses-hero-copy">
+      <span class="profile-eyebrow">КЛУБ «УЦЕНКА ПЛЮС»</span>
+      <h1>Бонусы и акции</h1>
+      <p>Ваш бонусный баланс, выгодные предложения и товары, которые вас заинтересовали.</p>
+    </div>
+    {% if balance is not none %}
+    <div class="bonus-balance-box"><span>МОЙ БАЛАНС</span><strong>{{ '%.0f'|format(balance) }} ₽</strong><small>Бонусы начисляются на аккаунт и сохраняются в профиле</small></div>
+    {% else %}
+    <div class="bonus-balance-box bonus-guest"><span>БАЛАНС БОНУСОВ</span><strong>— ₽</strong><small>Войдите или зарегистрируйтесь, чтобы видеть свой баланс, промокоды и персональные предложения</small><a href="/login" class="btn btn-primary">Войти</a><a href="/register" class="bonus-register-link">Зарегистрироваться</a></div>
+    {% endif %}
+  </section>
+
+  <div class="bonuses-grid">
+    <section class="account-card">
+      <h2>🎁 Призы и акции</h2>
+      <div class="offer-list">
+        {% for o in offers %}
+        <article class="offer-item"><div class="offer-icon">{{ o.icon }}</div><div><h3>{{ o.title }}</h3><p>{{ o.text }}</p><a href="{{ o.link }}">{{ o.action }} →</a></div></article>
+        {% endfor %}
+        {% for pr in promos %}
+        <article class="offer-item offer-dynamic"><div class="offer-icon">📣</div><div><h3>{{ pr.title }}</h3><p>{{ pr.text }}</p><a href="/news">Подробнее →</a></div></article>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="account-card bonus-terms">
+      <h2>📋 Условия</h2>
+      <ol>
+        <li><b>Регистрация бесплатна.</b> Личный кабинет открывает доступ к бонусам, истории заказов и персональным подборкам.</li>
+        <li><b>Бонусный баланс</b> отображается здесь и в профиле. Актуальные начисления и промокоды смотрите в этом разделе и в новостях.</li>
+        <li><b>Гарантия лучшей цены −10%:</b> нашли этот же товар дешевле в наличии — покажите ссылку до покупки. Скидка не более −30% от рыночной цены.</li>
+        <li><b>Уценённый товар:</b> дефекты оговариваются до покупки; на скрытые недостатки действует Закон «О защите прав потребителей».</li>
+        <li><b>Оплата</b> при получении и проверке. Бесплатная доставка крупногабаритной техники по Ставрополю.</li>
+      </ol>
+    </section>
+  </div>
+
+  <section class="profile-section">
+    <div class="profile-section-head"><h2>Товары, которые вы смотрели</h2><a href="/catalog">Весь каталог →</a></div>
+    {% if recently_viewed %}<div class="profile-products">
+      {% for p in recently_viewed %}<a href="/product/{{ p.id }}" class="profile-product-card"><div class="profile-product-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% endif %}{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div><div class="profile-product-info"><h3>{{ p.name }}</h3><div class="profile-product-price">{{ '%.0f'|format(p.price) }} ₽</div>{% if p.best_marketplace_price %}<div class="profile-product-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</div>{% endif %}</div></a>{% endfor %}
+    </div>{% else %}<div class="profile-empty"><span>🔎</span><p>Откройте карточку любого товара — история появится здесь.</p><a href="/catalog" class="btn btn-ghost">Выбрать товар</a></div>{% endif %}
+  </section>
+
+  {% if recommended %}
+  <section class="profile-section">
+    <div class="profile-section-head"><h2>Может быть интересно</h2><span class="profile-section-sub">по вашим интересам</span></div>
+    <div class="profile-products">
+      {% for p in recommended %}<a href="/product/{{ p.id }}" class="profile-product-card"><div class="profile-product-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% endif %}{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div><div class="profile-product-info"><h3>{{ p.name }}</h3><div class="profile-product-price">{{ '%.0f'|format(p.price) }} ₽</div>{% if p.best_marketplace_price %}<div class="profile-product-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</div>{% endif %}</div></a>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

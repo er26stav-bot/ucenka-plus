@@ -3,6 +3,8 @@ import re
 import json
 import html
 import uuid
+import io
+import time
 import shutil
 import urllib.request
 import urllib.parse
@@ -19,8 +21,10 @@ from config import Config
 from models import (
     db, Category, Product, Lead, StockMovement,
     User, Favorite, CartItem, Order, OrderItem,
-    Review, Question, NewsPromo
+    Review, Question, NewsPromo, ProductView
 )
+import photo_search
+from PIL import Image, ImageOps, UnidentifiedImageError
 from flask_admin import Admin
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.theme import Bootstrap4Theme
@@ -30,6 +34,8 @@ app = Flask(__name__)
 app.config.from_object(Config)
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=365)
 db.init_app(app)
+AVATAR_DIR = os.path.join(app.root_path, "static", "uploads", "avatars")
+os.makedirs(AVATAR_DIR, exist_ok=True)
 
 GROUPS = [
     {"slug": "all", "name": "Все товары", "emoji": "🛒", "sub": []},
@@ -210,6 +216,107 @@ def get_fav_ids():
 def get_cart_items():
     u = get_user()
     return CartItem.query.filter_by(user_id=u.id).all() if u else CartItem.query.filter_by(guest_token=get_guest_token()).all()
+
+
+def cart_totals(items=None):
+    items = get_cart_items() if items is None else items
+    total = round(sum((i.product.price or 0) * int(i.qty or 1) for i in items if i.product), 2)
+    # «Было» — по минимальной рыночной цене, только для товаров, где она известна.
+    old = 0.0
+    for i in items:
+        if not i.product: continue
+        old += (i.product.best_marketplace_price or i.product.price or 0) * int(i.qty or 1)
+    return {"total": total, "old_total": round(old, 2), "savings": max(0, round(old - total)), "count": sum(int(i.qty or 1) for i in items if i.product)}
+
+
+def record_product_view(pid):
+    """Запомнить товар в истории просмотров (для профиля и раздела бонусов)."""
+    try:
+        u = get_user()
+        if u:
+            row = ProductView.query.filter_by(user_id=u.id, product_id=pid).order_by(ProductView.id.desc()).first()
+            if row:
+                row.viewed_at = datetime.utcnow()
+            else:
+                db.session.add(ProductView(user_id=u.id, product_id=pid, viewed_at=datetime.utcnow()))
+        else:
+            row = ProductView.query.filter_by(guest_token=get_guest_token(), product_id=pid).order_by(ProductView.id.desc()).first()
+            if row:
+                row.viewed_at = datetime.utcnow()
+            else:
+                db.session.add(ProductView(guest_token=get_guest_token(), product_id=pid, viewed_at=datetime.utcnow()))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
+def get_recently_viewed(limit=8):
+    u = get_user()
+    if u:
+        rows = ProductView.query.filter(ProductView.user_id == u.id, ProductView.product_id.isnot(None)).order_by(ProductView.viewed_at.desc(), ProductView.id.desc()).limit(80).all()
+    else:
+        token = session.get("guest_token")
+        if not token:
+            return []
+        rows = ProductView.query.filter(ProductView.guest_token == token, ProductView.product_id.isnot(None)).order_by(ProductView.viewed_at.desc(), ProductView.id.desc()).limit(80).all()
+    seen, out = set(), []
+    for r in rows:
+        if r.product and r.product.id not in seen:
+            seen.add(r.product.id); out.append(r.product)
+            if len(out) >= limit: break
+    return out
+
+
+def get_recommendations(limit=8):
+    """Подобрать похожие по категории/бренду товары на основе истории и избранного."""
+    seen = {p.id for p in get_recently_viewed(20)} | set(get_fav_ids()) | {i.product_id for i in get_cart_items()}
+    seeds = [db.session.get(Product, pid) for pid in seen]
+    seeds = [p for p in seeds if p]
+    if not seeds:
+        rated = get_ratings_map()
+        return sorted(Product.query.all(), key=lambda p: relevance_score(p, rated.get(p.id)), reverse=True)[:limit]
+    cats = {p.category_id for p in seeds if p.category_id}
+    brands = {(p.brand or "").lower() for p in seeds if p.brand}
+    rated = get_ratings_map()
+    candidates = Product.query.filter(~Product.id.in_(list(seen) or [-1])).all()
+    def score(p):
+        s = 0.0
+        if p.category_id in cats: s += 8
+        if p.brand and p.brand.lower() in brands: s += 4
+        return s + relevance_score(p, rated.get(p.id)) * 0.03
+    return sorted(candidates, key=score, reverse=True)[:limit]
+
+
+def avatar_url_for(user):
+    if not user or not getattr(user, "avatar", None):
+        return ""
+    path = os.path.join(AVATAR_DIR, os.path.basename(user.avatar))
+    if not os.path.isfile(path):
+        return ""
+    return url_for("static", filename="uploads/avatars/" + os.path.basename(user.avatar))
+
+
+def merge_guest_data(user):
+    """Перенести избранное, корзину и историю просмотров гостя в созданный/входной аккаунт."""
+    gt = session.get("guest_token")
+    if not gt or not user:
+        return
+    for f in Favorite.query.filter_by(guest_token=gt).all():
+        if not Favorite.query.filter_by(user_id=user.id, product_id=f.product_id).first():
+            f.user_id = user.id; f.guest_token = None
+    for c in CartItem.query.filter_by(guest_token=gt).all():
+        if not CartItem.query.filter_by(user_id=user.id, product_id=c.product_id).first():
+            c.user_id = user.id; c.guest_token = None
+    for v in ProductView.query.filter_by(guest_token=gt).all():
+        old = ProductView.query.filter_by(user_id=user.id, product_id=v.product_id).first()
+        if old:
+            if v.viewed_at and (not old.viewed_at or v.viewed_at > old.viewed_at):
+                old.viewed_at = v.viewed_at
+            db.session.delete(v)
+        else:
+            v.user_id = user.id; v.guest_token = None
+    db.session.commit()
+
 
 def send_telegram(text, reply_markup=None):
     token = os.environ.get("TELEGRAM_TOKEN", "").strip()
@@ -394,6 +501,8 @@ def inject_globals():
         "HOURS": "Ежедневно 10:00–20:00", "STORE": "Уценка Плюс",
         "SLOGAN": "Сэкономь на коробке — потрать с пользой!",
         "GROUPS": GROUPS, "group_icons": _calc_group_icons()[0], "sub_icons": _calc_group_icons()[1], "current_user": get_user(),
+        "avatar_url": avatar_url_for(get_user()),
+        "format_phone_pretty": format_phone_pretty,
         "fav_count": len(get_fav_ids()), "cart_count": sum((c.qty or 1) for c in get_cart_items()),
     }
 
@@ -403,7 +512,16 @@ def index():
     ratings = get_ratings_map()
     products.sort(key=lambda p: relevance_score(p, ratings.get(p.id)), reverse=True)
     promos = NewsPromo.query.filter_by(is_active=True).order_by(NewsPromo.id.desc()).limit(4).all()
-    return render_template("index.html", products=products, ratings=ratings, promos=promos)
+    banners = []
+    for pr in promos:
+        banners.append({"eyebrow": "Новости и акции", "title": pr.title, "text": pr.text, "link": "/news", "action": "Подробнее", "theme": "violet"})
+    banners += [
+        {"eyebrow": "Уценённая техника", "title": "Цены ниже Ozon и Wildberries на 15–30%", "text": "Проверенная техника с небольшими дефектами. Оплата при получении и проверке.", "link": "/catalog?sort=discount", "action": "Смотреть скидки", "theme": "orange"},
+        {"eyebrow": "Гарантия лучшей цены", "title": "Нашли дешевле? Отнимем ещё 10%", "text": "Покажите ссылку на товар в наличии до покупки. Скидка — не более −30% от рыночной цены.", "link": "/warranty", "action": "Условия гарантии", "theme": "dark"},
+        {"eyebrow": "Доставка и оплата", "title": "Бесплатная доставка по Ставрополю", "text": "Крупногабаритную технику привезём до двери. Проверьте товар до оплаты.", "link": "/contacts", "action": "Как получить заказ", "theme": "green"},
+        {"eyebrow": "Клуб покупателя", "title": "Регистрируйтесь — получайте промокоды и новости акций", "text": "Персональные предложения, история покупок и быстрый доступ к избранному.", "link": "/register" if not get_user() else "/account", "action": "Зарегистрироваться" if not get_user() else "Личный кабинет", "theme": "blue"},
+    ]
+    return render_template("index.html", products=products, ratings=ratings, promos=promos, banners=banners)
 
 @app.route("/catalog")
 def catalog():
@@ -456,6 +574,7 @@ def _public_product_characteristics(characteristics):
 @app.route("/product/<int:pid>")
 def product(pid):
     p = Product.query.get_or_404(pid)
+    record_product_view(p.id)
     ratings = get_ratings_map()
     similar = Product.query.filter(Product.category_id == p.category_id, Product.id != p.id).limit(8).all()
     reviews = Review.query.filter_by(product_id=p.id, status="approved").order_by(Review.id.desc()).all()
@@ -471,12 +590,55 @@ def favorites_page():
 @app.route("/cart")
 def cart_page():
     items = get_cart_items()
-    total = sum((i.product.price * i.qty) for i in items if i.product)
-    return render_template("cart.html", items=items, total=total)
+    totals = cart_totals(items)
+    return render_template("cart.html", items=items, total=totals["total"], old_total=totals["old_total"], savings=totals["savings"], count=totals["count"])
 
 @app.route("/news")
 def news_page():
     return render_template("news.html", promos=NewsPromo.query.filter_by(is_active=True).order_by(NewsPromo.id.desc()).all())
+
+
+@app.route("/search")
+def search_hub():
+    """Компактная страница поиска: строка поиска, фото-поиск и иконки категорий."""
+    popular = ["утюг", "чайник", "холодильник", "пылесос", "фен", "мультиварка"]
+    return render_template("search.html", popular=popular)
+
+
+@app.route("/photo-search", methods=["GET", "POST"])
+def photo_search_page():
+    """Найти товары по загруженному фото. Файл обрабатывается в памяти и не хранится."""
+    if request.method == "GET":
+        return render_template("photo_search.html", results=[], preview="", error="")
+    f = request.files.get("photo")
+    if not f or not f.filename:
+        flash("Выберите фотографию товара", "err")
+        return redirect(url_for("search_hub"))
+    try:
+        data = f.read()
+        if not data:
+            raise ValueError("Пустой файл")
+        if len(data) > app.config.get("MAX_CONTENT_LENGTH", 8 * 1024 * 1024):
+            raise ValueError("Файл больше 8 МБ")
+        img = Image.open(io.BytesIO(data))
+        img.load()
+        preview = photo_search.thumbnail_data_uri(img)
+        hits = photo_search.search(img, limit=24)
+        ids = [h["product_id"] for h in hits]
+        products = {p.id: p for p in Product.query.filter(Product.id.in_(ids)).all()} if ids else {}
+        results = []
+        for h in hits:
+            p = products.get(h["product_id"])
+            if p:
+                results.append({"product": p, "exact": h["exact"], "score": h["score"], "distance": h["distance"]})
+        return render_template("photo_search.html", results=results, preview=preview, error="")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        flash("Не удалось распознать изображение. Загрузите JPG, PNG или WEBP до 8 МБ.", "err")
+        return render_template("photo_search.html", results=[], preview="", error=str(exc))
+    except Exception:
+        flash("Не удалось обработать фото. Попробуйте другое изображение.", "err")
+        return render_template("photo_search.html", results=[], preview="", error="Ошибка обработки")
+
 
 @app.route("/contacts")
 def contacts(): return render_template("contacts.html")
@@ -494,13 +656,7 @@ def login_page():
         if u and u.password_hash and check_password_hash(u.password_hash, pwd):
             session["user_id"] = u.id
             session.permanent = True
-            gt = session.get("guest_token")
-            if gt:
-                for f in Favorite.query.filter_by(guest_token=gt).all():
-                    if not Favorite.query.filter_by(user_id=u.id, product_id=f.product_id).first(): f.user_id = u.id; f.guest_token = None
-                for c in CartItem.query.filter_by(guest_token=gt).all():
-                    if not CartItem.query.filter_by(user_id=u.id, product_id=c.product_id).first(): c.user_id = u.id; c.guest_token = None
-                db.session.commit()
+            merge_guest_data(u)
             return redirect(request.args.get("next") or url_for("index"))
         flash("Неверный логин или пароль", "err")
     return render_template("login.html")
@@ -515,10 +671,16 @@ def register_page():
         if not pwd or (not email and not phone):
             flash("Укажите e-mail/телефон и пароль", "err")
             return render_template("register.html")
-        u = User(email=email or None, phone=phone or None, name=name or "Покупатель", password_hash=generate_password_hash(pwd), provider="local")
+        existing = (User.query.filter_by(email=email).first() if email else None) or (User.query.filter_by(phone=phone).first() if phone else None)
+        if existing:
+            flash("Аккаунт с таким e-mail или телефоном уже есть. Войдите или восстановите доступ.", "err")
+            return render_template("register.html")
+        u = User(email=email or None, phone=phone or None, name=name or "Покупатель", password_hash=generate_password_hash(pwd), provider="local", bonus_balance=0.0)
         db.session.add(u); db.session.commit()
         session["user_id"] = u.id; session.permanent = True
-        return redirect(url_for("index"))
+        merge_guest_data(u)
+        flash("Регистрация успешна! Теперь можно загрузить фото профиля и получать новости акций.", "ok")
+        return redirect(request.args.get("next") or url_for("account_page"))
     return render_template("register.html")
 
 @app.route("/logout")
@@ -529,8 +691,12 @@ def logout_page():
 @app.route("/account")
 def account_page():
     u = get_user()
-    if not u: return redirect(url_for("login_page"))
-    return render_template("account.html", orders=Order.query.filter_by(user_id=u.id).order_by(Order.id.desc()).all())
+    if not u: return redirect(url_for("login_page", next="/account"))
+    return render_template(
+        "account.html",
+        orders=Order.query.filter_by(user_id=u.id).order_by(Order.id.desc()).all(),
+        recently_viewed=get_recently_viewed(8), recommended=get_recommendations(8),
+    )
 
 @app.route("/account/update", methods=["POST"])
 def account_update():
@@ -540,6 +706,73 @@ def account_update():
     u.phone = re.sub(r"\D", "", request.form.get("phone") or u.phone or "")
     db.session.commit()
     return redirect(url_for("account_page"))
+
+
+@app.route("/account/avatar", methods=["POST"])
+def account_avatar():
+    """Загрузить и безопасно перекодировать фото профиля (без хранения исходного файла)."""
+    u = get_user()
+    if not u: return redirect(url_for("login_page", next="/account"))
+    f = request.files.get("avatar")
+    if not f or not f.filename:
+        flash("Выберите фотографию профиля", "err"); return redirect(url_for("account_page"))
+    try:
+        data = f.read()
+        if not data or len(data) > app.config.get("MAX_CONTENT_LENGTH", 8 * 1024 * 1024):
+            raise ValueError("Файл больше 8 МБ")
+        img = Image.open(io.BytesIO(data)); img.load()
+        img = ImageOps.exif_transpose(img)
+        if getattr(img, "is_animated", False): img.seek(0)
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            bg = Image.new("RGBA", img.size, (255, 255, 255, 255)); bg.alpha_composite(img); img = bg
+        img = img.convert("RGB"); img.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        os.makedirs(AVATAR_DIR, exist_ok=True)
+        old = u.avatar
+        filename = f"u{u.id}_{int(time.time())}.jpg"
+        img.save(os.path.join(AVATAR_DIR, filename), "JPEG", quality=90, optimize=True)
+        u.avatar = filename
+        db.session.commit()
+        if old and old != filename:
+            try:
+                old_path = os.path.join(AVATAR_DIR, os.path.basename(old))
+                if os.path.isfile(old_path): os.remove(old_path)
+            except OSError: pass
+        flash("Фото профиля обновлено", "ok")
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        db.session.rollback(); flash("Не удалось загрузить фото. Нужен JPG, PNG или WEBP до 8 МБ.", "err")
+    return redirect(url_for("account_page"))
+
+
+@app.route("/account/avatar/delete", methods=["POST"])
+def account_avatar_delete():
+    u = get_user()
+    if not u: return redirect(url_for("login_page"))
+    old = u.avatar
+    u.avatar = ""
+    db.session.commit()
+    if old:
+        try:
+            path = os.path.join(AVATAR_DIR, os.path.basename(old))
+            if os.path.isfile(path): os.remove(path)
+        except OSError: pass
+    flash("Фото профиля удалено", "ok")
+    return redirect(url_for("account_page"))
+
+
+@app.route("/bonuses")
+def bonuses_page():
+    u = get_user()
+    promos = NewsPromo.query.filter_by(is_active=True).order_by(NewsPromo.id.desc()).all()
+    offers = [
+        {"icon": "🔥", "title": "Уценка до −30%", "text": "Цены на уценённую технику ниже Ozon и Wildberries. Скидка уже включена в ценник.", "link": "/catalog?sort=discount", "action": "Смотреть товары"},
+        {"icon": "💎", "title": "Гарантия лучшей цены −10%", "text": "Нашли дешевле в наличии? Покажите ссылку до покупки — снизим цену ещё на 10% (не более −30% от рынка).", "link": "/warranty", "action": "Условия"},
+        {"icon": "🚚", "title": "Бесплатная доставка", "text": "Крупногабаритная техника по Ставрополю с бесплатной доставкой. Оплата при получении и проверке.", "link": "/contacts", "action": "Контакты"},
+    ]
+    return render_template("bonuses.html", balance=(u.bonus_balance or 0.0) if u else None,
+                           promos=promos, offers=offers, recently_viewed=get_recently_viewed(8),
+                           recommended=get_recommendations(8))
+
 
 @app.route("/auth/oauth/<provider>")
 def auth_oauth(provider):
@@ -566,35 +799,49 @@ def api_cart_add():
     if not db.session.get(Product, pid): return jsonify({"ok": False}), 404
     u = get_user()
     item = CartItem.query.filter_by(user_id=u.id, product_id=pid).first() if u else CartItem.query.filter_by(guest_token=get_guest_token(), product_id=pid).first()
-    if item: item.qty += qty
+    qty = max(1, min(99, qty))
+    if item: item.qty = min(99, (item.qty or 1) + qty)
     else: db.session.add(CartItem(user_id=u.id, product_id=pid, qty=qty) if u else CartItem(guest_token=get_guest_token(), product_id=pid, qty=qty))
     db.session.commit()
-    return jsonify({"ok": True, "cart_count": sum(i.qty for i in get_cart_items())})
+    return jsonify({"ok": True, **cart_totals()})
+
+
+def _owned_cart_item(item_id):
+    item = db.session.get(CartItem, int(item_id or 0))
+    if not item: return None
+    u = get_user()
+    if u and item.user_id == u.id: return item
+    if not u and item.guest_token and item.guest_token == session.get("guest_token"): return item
+    return None
 
 @app.route("/api/cart/update", methods=["POST"])
 def api_cart_update():
     data = request.get_json(silent=True) or {}
-    item = db.session.get(CartItem, int(data.get("item_id") or 0))
+    item = _owned_cart_item(data.get("item_id"))
     if not item: return jsonify({"ok": False}), 404
     qty = int(data.get("qty") or 1)
     if qty <= 0: db.session.delete(item)
-    else: item.qty = qty
+    else: item.qty = min(99, qty)
     db.session.commit()
     items = get_cart_items()
-    return jsonify({"ok": True, "total": round(sum(i.product.price * i.qty for i in items if i.product), 2), "cart_count": sum(i.qty for i in items)})
+    item_subtotal = round((item.product.price or 0) * max(0, item.qty or 0), 2) if item in items and item.product else 0
+    return jsonify({"ok": True, "item_subtotal": item_subtotal, **cart_totals(items)})
 
 @app.route("/api/cart/remove", methods=["POST"])
 def api_cart_remove():
-    item = db.session.get(CartItem, int((request.get_json(silent=True) or {}).get("item_id") or 0))
+    item = _owned_cart_item((request.get_json(silent=True) or {}).get("item_id"))
     if item: db.session.delete(item); db.session.commit()
     items = get_cart_items()
-    return jsonify({"ok": True, "total": round(sum(i.product.price * i.qty for i in items if i.product), 2), "cart_count": sum(i.qty for i in items)})
+    return jsonify({"ok": True, **cart_totals(items)})
 
 @app.route("/api/order", methods=["POST"])
 def api_order():
     data = request.get_json(silent=True) or {}
     name, phone = (data.get("name") or "").strip(), (data.get("phone") or "").strip()
     items = get_cart_items()
+    # Кнопка «Купить» у конкретного товара оформляет только его.
+    if data.get("item_id"):
+        items = [i for i in items if i.id == int(data.get("item_id") or 0)]
     if not name or not phone or not items: return jsonify({"ok": False, "error": "Заполните данные и корзину"}), 400
     item_rows = []
     for it in items:
@@ -720,7 +967,7 @@ class ProtectedModelView(ModelView):
     def inaccessible_callback(self, name, **kwargs): return ("Auth", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
 
 class ProductAdminView(ProtectedModelView):
-    form_columns = ('name', 'category', 'brand', 'price', 'ozon_price', 'wb_price', 'quantity', 'defect_description', 'characteristics', 'images', 'source_url')
+    form_columns = ('name', 'category', 'brand', 'price', 'ozon_price', 'wb_price', 'quantity', 'defect_description', 'description', 'specs', 'characteristics', 'images', 'source_url')
     column_searchable_list = ('name', 'brand')
     page_size = 50
     # SQLAlchemy Float по какой-то причине не попадал в автоформу Flask-Admin;
@@ -730,6 +977,7 @@ class ProductAdminView(ProtectedModelView):
         'id': 'ID', 'name': 'Название', 'category': 'Категория', 'brand': 'Бренд',
         'price': 'Цена продажи, ₽', 'ozon_price': 'Цена Ozon, ₽', 'wb_price': 'Цена Wildberries, ₽',
         'quantity': 'Наличие, шт.', 'defect_description': 'Описание дефекта',
+        'description': 'Описание товара', 'specs': 'Характеристики для витрины (JSON)',
         'characteristics': 'Характеристики (JSON)', 'images': 'Фото (JSON-список)',
         'source_url': 'Ссылка на источник', 'created_at': 'Создан',
     }

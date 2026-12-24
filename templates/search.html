@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Поиск — Уценка Плюс{% endblock %}
+{% block content %}
+<div class="container search-hub">
+  <section class="search-hub-head">
+    <span class="profile-eyebrow">ПОИСК ПО КАТАЛОГУ</span>
+    <h1>Что вы ищете?</h1>
+    <p>Введите название или найдите технику по фотографии.</p>
+  </section>
+  <div class="search-hub-tools">
+    <form class="search-hub-form" action="/catalog" method="get">
+      <span class="search-hub-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></span>
+      <input type="search" name="q" placeholder="Например: утюг Scarlett, чайник, холодильник" autocomplete="off">
+      <button type="submit" class="btn btn-primary">Найти</button>
+    </form>
+    <form class="search-hub-photo" action="/photo-search" method="post" enctype="multipart/form-data">
+      <label for="search-hub-file" class="photo-search-card-label">
+        <span class="photo-search-card-icon"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span>
+        <span><b>Найти по фотографии</b><small>Загрузите фото товара — покажем точные и похожие совпадения</small></span>
+      </label>
+      <input id="search-hub-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()" hidden>
+    </form>
+  </div>
+  <div class="search-hub-popular"><span>Популярное:</span>{% for q in popular %}<a href="/catalog?q={{ q|urlencode }}">{{ q }}</a>{% endfor %}</div>
+  <section class="search-hub-categories">
+    <div class="profile-section-head"><h2>Категории товаров</h2><span class="profile-section-sub">Нажмите на иконку, чтобы открыть подборку</span></div>
+    <div class="search-category-grid">
+      {% for g in GROUPS if g.slug != 'electronics' %}
+      <a href="/catalog?group={{ g.slug }}" class="search-category-tile cat-tile-{{ g.slug }}">
+        <span class="search-category-photo"><img src="/static/img/categories/{{ g.slug }}.png" alt="" loading="lazy"></span>
+        <span class="search-category-name">{{ g.name }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  <div class="search-hub-help"><span>🔎</span><p>Не нашли нужную модель? <a href="/contacts">Свяжитесь с нами</a> или позвоните — поможем подобрать и проверить наличие.</p></div>
+</div>
+{% endblock %}

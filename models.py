@@ -24,6 +24,8 @@ class Product(db.Model):
     wb_price = db.Column(db.Float)
     quantity = db.Column(db.Integer, default=1)
     defect_description = db.Column(db.Text)
+    description = db.Column(db.Text, default="")
+    specs = db.Column(db.JSON)
     characteristics = db.Column(db.JSON)
     images = db.Column(db.JSON)
     source_url = db.Column(db.String(500))
@@ -80,6 +82,17 @@ class User(db.Model):
     provider = db.Column(db.String(40), default="local")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     is_active = db.Column(db.Boolean, default=True)
+    avatar = db.Column(db.String(300), default="")
+    bonus_balance = db.Column(db.Float, default=0.0)
+
+
+class ProductView(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    guest_token = db.Column(db.String(80), nullable=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    viewed_at = db.Column(db.DateTime, default=datetime.utcnow)
+    product = db.relationship("Product")
 
 
 class Favorite(db.Model):

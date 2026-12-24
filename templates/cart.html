@@ -1,26 +1,88 @@
 {% extends "base.html" %}
+{% block title %}Корзина — Уценка Плюс{% endblock %}
+{% block body_class %}page-cart{% endblock %}
 {% block content %}
-<div class="container cart-page">
-  <h1>Корзина</h1>
-  {% if not items %}<p class="muted">Корзина пуста. <a href="/catalog">В каталог</a></p>
-  {% else %}
-  <div id="cart-items">
-    {% for it in items %}
-    <div class="cart-item" data-id="{{ it.id }}">
-      <div><a href="/product/{{ it.product.id }}"><b>{{ it.product.name }}</b></a><div class="meta">{{ '%.0f'|format(it.product.price) }} ₽</div></div>
-      <div><input type="number" min="1" value="{{ it.qty }}" onchange="updateCartItem({{ it.id }}, this.value)"><button onclick="removeCartItem({{ it.id }})">✕</button></div>
+<div class="container cart-page cart-page-new">
+  <div class="cart-heading">
+    <div>
+      <span class="profile-eyebrow">ВАШ ЗАКАЗ</span>
+      <h1>Корзина {% if items %}<span class="cart-heading-count">{{ count }} шт.</span>{% endif %}</h1>
     </div>
-    {% endfor %}
+    <a href="/catalog" class="cart-continue-link">← Продолжить покупки</a>
   </div>
-  <div class="cart-total">Итого: <b id="cart-total-val">{{ '%.0f'|format(total) }} ₽</b></div>
-  <h2>Оформить заявку</h2>
-  <form id="checkout-form" class="auth-form">
-    <label>Имя<input type="text" id="chk-name" required></label>
-    <label>Телефон<input type="tel" id="chk-phone" required></label>
-    <label>Комментарий<textarea id="chk-comment" rows="2"></textarea></label>
-    <label>Получение<select id="chk-delivery"><option value="pickup">Самовывоз</option><option value="delivery">Доставка по Ставрополю</option></select></label>
-    <button type="submit" class="btn btn-primary">Отправить заявку</button>
-  </form>
+
+  {% if not items %}
+  <div class="cart-empty-state">
+    <div class="cart-empty-icon" aria-hidden="true">🛒</div>
+    <h2>Корзина пока пуста</h2>
+    <p>Добавьте понравившиеся товары — здесь можно выбрать количество и оформить заказ.</p>
+    <a href="/catalog" class="btn btn-primary">Перейти в каталог</a>
+    <a href="/search" class="btn btn-ghost">Найти по фото</a>
+  </div>
+  {% else %}
+  <div class="cart-layout">
+    <section class="cart-items-list" id="cart-items" aria-label="Товары в корзине">
+      {% for it in items %}{% set p = it.product %}
+      <article class="cart-item-card" data-id="{{ it.id }}" data-qty="{{ it.qty }}" data-price="{{ p.price }}" data-old-price="{{ p.best_marketplace_price or p.price }}">
+        <a href="/product/{{ p.id }}" class="cart-item-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy" referrerpolicy="no-referrer">{% endif %}{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</a>
+        <div class="cart-item-main">
+          <span class="cart-item-category">{{ p.category.name if p.category else 'Техника' }}</span>
+          <a href="/product/{{ p.id }}" class="cart-item-title"><h3>{{ p.name }}</h3></a>
+          <div class="cart-item-available">{% if p.quantity and p.quantity > 0 %}<span class="in-stock-dot"></span>В наличии{% else %}Под заказ{% endif %}</div>
+          <div class="cart-item-mobile-price"><b data-item-subtotal="{{ it.id }}">{{ '%.0f'|format(p.price * it.qty) }} ₽</b>{% if p.best_marketplace_price and p.best_marketplace_price > p.price %}<s>{{ '%.0f'|format(p.best_marketplace_price * it.qty) }} ₽</s>{% endif %}</div>
+        </div>
+        <div class="cart-item-price-block"><div class="cart-item-unit-price">{{ '%.0f'|format(p.price) }} ₽</div>{% if p.best_marketplace_price and p.best_marketplace_price > p.price %}<div class="cart-item-old-price"><s>{{ '%.0f'|format(p.best_marketplace_price) }} ₽</s></div>{% endif %}</div>
+        <div class="cart-item-controls">
+          <div class="cart-qty-stepper" aria-label="Количество товара">
+            <button type="button" onclick="changeCartQty({{ it.id }}, -1)" aria-label="Уменьшить количество">−</button>
+            <input type="number" inputmode="numeric" min="1" max="99" value="{{ it.qty }}" aria-label="Количество" onchange="changeCartQty({{ it.id }}, 0, this)">
+            <button type="button" onclick="changeCartQty({{ it.id }}, 1)" aria-label="Увеличить количество">+</button>
+          </div>
+          <button type="button" class="cart-buy-now" onclick="openCheckout({{ it.id }})">Купить</button>
+          <button type="button" class="cart-remove-btn" onclick="removeCartItem({{ it.id }})" title="Удалить из корзины" aria-label="Удалить {{ p.name }} из корзины">🗑</button>
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+
+    <aside class="cart-summary" aria-label="Итог заказа">
+      <h2>Ваш заказ</h2>
+      <div class="cart-summary-row"><span>Товары ({{ count }} шт.)</span><b data-cart-total>{{ '%.0f'|format(total) }} ₽</b></div>
+      <div class="cart-summary-row cart-summary-old"><span>Без скидки</span><s data-cart-old>{{ '%.0f'|format(old_total) }} ₽</s></div>
+      {% if savings %}<div class="cart-summary-savings"><span>💰 Ваша выгода</span><b data-cart-savings>−{{ '%.0f'|format(savings) }} ₽</b></div>{% endif %}
+      <div class="cart-summary-divider"></div>
+      <div class="cart-summary-delivery"><span>🚚 Доставка по Ставрополю</span><b>Бесплатно</b></div>
+      <div class="cart-summary-delivery"><span>💳 Оплата</span><b>При получении</b></div>
+      <button type="button" class="btn btn-primary cart-checkout-btn" onclick="openCheckout()">К оформлению <span data-cart-total-inline>{{ '%.0f'|format(total) }} ₽</span></button>
+      <p class="cart-summary-note">Проверьте товар при получении. Менеджер свяжется для подтверждения заказа.</p>
+    </aside>
+  </div>
+
+  <div class="cart-mobile-bar">
+    <div><small>Итого <span data-cart-count-label>{{ count }} шт.</span></small><strong data-cart-total>{{ '%.0f'|format(total) }} ₽</strong>{% if savings %}<span data-cart-savings>−{{ '%.0f'|format(savings) }} ₽</span>{% endif %}</div>
+    <button type="button" class="btn btn-primary" onclick="openCheckout()">К оформлению</button>
+  </div>
   {% endif %}
 </div>
+
+{% if items %}
+<div class="cart-checkout-modal" id="checkout-modal" aria-hidden="true">
+  <div class="cart-checkout-backdrop" onclick="closeCheckout()"></div>
+  <div class="cart-checkout-dialog" role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title">
+    <button type="button" class="cart-checkout-close" onclick="closeCheckout()" aria-label="Закрыть">×</button>
+    <h2 id="checkout-modal-title">Оформление заказа</h2>
+    <p class="cart-checkout-subtitle" id="checkout-modal-summary">Проверьте состав заказа и оставьте контакты.</p>
+    <form id="cart-checkout-form" class="auth-form">
+      <input type="hidden" id="checkout-item-id" name="item_id" value="">
+      <label>Имя<input type="text" id="chk-name" name="name" value="{{ current_user.name if current_user else '' }}" placeholder="Как к вам обращаться" required></label>
+      <label>Телефон<input type="tel" id="chk-phone" name="phone" value="{{ current_user.phone if current_user else '' }}" placeholder="+7 900 000-00-00" required></label>
+      <label>Получение<select id="chk-delivery" name="delivery"><option value="pickup">Самовывоз — г. Ставрополь, ул. 50 лет ВЛКСМ, 16/6</option><option value="delivery">Бесплатная доставка по Ставрополю</option></select></label>
+      <label>Комментарий<textarea id="chk-comment" name="comment" rows="2" placeholder="Удобное время звонка, вопросы по товару"></textarea></label>
+      <button type="submit" class="btn btn-primary cart-checkout-submit">Отправить заказ</button>
+      <p class="cart-checkout-privacy">Нажимая кнопку, вы соглашаетесь на обработку контактных данных для связи по заказу.</p>
+      <div id="cart-checkout-result" class="form-result"></div>
+    </form>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

@@ -24,9 +24,36 @@
       <button class="btn btn-ghost" onclick="toggleFav({{ product.id }}, this)"><svg class="heart-icon {% if in_fav %}active{% endif %}" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> <span class="fav-text">{% if in_fav %}В избранном{% else %}В избранное{% endif %}</span></button>
       <a href="tel:{{ PHONE_RAW }}" class="btn btn-ghost">📞 {{ PHONE }}</a>
     </div>
-    <div class="delivery-note">🚚 Бесплатная доставка крупногабаритного товара по Ставрополю.<br>💳 Оплата при получении и проверке.</div>
     <div class="defect-note"><strong>О дефекте:</strong> {% if product.defect_description %}{{ product.defect_description }}{% else %}Точное описание дефекта — по запросу.{% endif %}</div>
-    {% if public_characteristics %}<details open class="characteristics"><summary>Характеристики</summary><table>{% for k, v in public_characteristics.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table></details>{% endif %}
+    <div class="product-proof-row">
+      <div class="product-proof"><span class="product-proof-icon">★</span><b>{{ '%.1f'|format(r.avg) if r and r.count else '—' }}</b><small>{% if r and r.count %}рейтинг · {{ r.count }} отзыв{% if r.count % 10 == 1 and r.count % 100 != 11 %}ов{% elif r.count % 10 in [2,3,4] and r.count % 100 not in [12,13,14] %}а{% else %}ов{% endif %}{% else %}пока нет отзывов{% endif %}</small></div>
+      <div class="product-proof"><span class="product-proof-icon">?</span><b>{{ questions|length }}</b><small>вопросов</small></div>
+      <div class="product-proof"><span class="product-proof-icon">▣</span><b>{{ product.images|length if product.images else 0 }}</b><small>фото товара</small></div>
+    </div>
+    <section class="product-info-tabs" data-product-tabs>
+      <div class="product-tab-buttons" role="tablist" aria-label="Информация о товаре">
+        <button type="button" class="product-tab-btn active" role="tab" aria-selected="true" aria-controls="tab-description" id="tabbtn-description" data-tab-target="tab-description">Описание</button>
+        <button type="button" class="product-tab-btn" role="tab" aria-selected="false" aria-controls="tab-characteristics" id="tabbtn-characteristics" data-tab-target="tab-characteristics">Характеристики{% if product.specs %}<span>{{ product.specs|length }}</span>{% endif %}</button>
+        <button type="button" class="product-tab-btn" role="tab" aria-selected="false" aria-controls="tab-delivery" id="tabbtn-delivery" data-tab-target="tab-delivery">Доставка и возврат</button>
+      </div>
+      <div class="product-tab-panel active" id="tab-description" role="tabpanel" aria-labelledby="tabbtn-description">
+        <h2>Описание</h2>
+        <p>{{ product.description or 'Описание товара уточняйте у продавца.' }}</p>
+        <p class="product-description-muted">Товар продаётся как уценённый. Дефекты оговариваются до покупки. Если у вас есть вопросы по конкретному экземпляру — позвоните или напишите нам до оформления заказа.</p>
+      </div>
+      <div class="product-tab-panel" id="tab-characteristics" role="tabpanel" aria-labelledby="tabbtn-characteristics" hidden>
+        <h2>Характеристики</h2>
+        {% if product.specs %}
+        <table class="product-specs-table"><tbody>{% for s in product.specs %}<tr><th>{{ s.label }}</th><td>{{ s.value }}</td></tr>{% endfor %}</tbody></table>
+        {% else %}<p>Подробные характеристики уточняйте у продавца.</p>{% endif %}
+      </div>
+      <div class="product-tab-panel" id="tab-delivery" role="tabpanel" aria-labelledby="tabbtn-delivery" hidden>
+        <h2>Доставка и возврат</h2>
+        <div class="delivery-note">🚚 Бесплатная доставка крупногабаритного товара по Ставрополю.<br>💳 Оплата при получении и проверке.</div>
+        <ul class="product-tab-list"><li>Проверьте товар при получении: комплектность, внешний вид и работу основных функций.</li><li>Уценённый товар: заявленные дефекты согласуются до покупки. На скрытые недостатки действует Закон «О защите прав потребителей».</li><li>Возврат товара надлежащего качества: 14 дней в магазине или 7 дней при дистанционной покупке.</li></ul>
+        <p><a href="/warranty">Все условия гарантии и возврата →</a></p>
+      </div>
+    </section>
   </div>
 </div>
 <section class="container reviews-section">
