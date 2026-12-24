@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Уценка Плюс — техника со скидкой в Ставрополе{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261224d">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}?v=20261224d">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/search_compact.css') }}?v=20261224d">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261224e">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}?v=20261224e">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/search_compact.css') }}?v=20261224e">
 </head>
 <body class="{% block body_class %}{% endblock %}" data-page="{% if request.path == '/' %}home{% elif request.path == '/search' %}search{% else %}other{% endif %}" data-authenticated="{{ '1' if current_user else '0' }}">
 <header class="header" id="site-header">
@@ -107,8 +107,8 @@
     </form>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/main.js') }}?v=20261224d"></script>
-<script src="{{ url_for('static', filename='js/features.js') }}?v=20261224d"></script>
-<script src="{{ url_for('static', filename='js/search_live.js') }}?v=20261224d"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=20261224e"></script>
+<script src="{{ url_for('static', filename='js/features.js') }}?v=20261224e"></script>
+<script src="{{ url_for('static', filename='js/search_live.js') }}?v=20261224e"></script>
 </body>
 </html>

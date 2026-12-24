@@ -3,9 +3,15 @@ import re
 import json
 import html
 import uuid
+import sqlite3
 import io
 import time
 import shutil
+import hashlib
+import hmac
+import secrets
+import smtplib
+from email.message import EmailMessage
 import urllib.request
 import urllib.parse
 import requests
@@ -21,11 +27,14 @@ from config import Config
 from models import (
     db, Category, Product, Lead, StockMovement,
     User, Favorite, CartItem, Order, OrderItem,
-    Review, Question, NewsPromo, ProductView, SearchEvent, SearchHistory
+    Review, Question, NewsPromo, ProductView, SearchEvent, SearchHistory,
+    OAuthIdentity, PasswordResetToken
 )
 import smart_search
 from collections import Counter
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
+from sqlalchemy.types import Boolean, DateTime, JSON
+from werkzeug.middleware.proxy_fix import ProxyFix
 from PIL import Image, ImageOps, UnidentifiedImageError
 from flask_admin import Admin, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
@@ -35,6 +44,9 @@ from wtforms import FloatField
 app = Flask(__name__)
 app.config.from_object(Config)
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=365)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 db.init_app(app)
 AVATAR_DIR = os.path.join(app.root_path, "static", "uploads", "avatars")
 os.makedirs(AVATAR_DIR, exist_ok=True)
@@ -457,6 +469,107 @@ def send_max(text, attachments=None):
         print("MAX notify error:", repr(e), flush=True)
         return False
 
+
+# ---------- Почта, восстановление пароля, смена пароля и Google OAuth ----------
+PASSWORD_MIN_LENGTH = 6
+
+def mail_is_configured():
+    return bool((os.environ.get("SMTP_HOST") or "").strip() or (os.environ.get("RESEND_API_KEY") or "").strip())
+
+
+def send_email(to_email, subject, body):
+    """Отправка transactional-письма через Resend API или обычный SMTP.
+
+    SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD/SMTP_FROM (SSL 465 по умолчанию;
+    для STARTTLS обычно SMTP_PORT=587). Альтернатива — RESEND_API_KEY и MAIL_FROM.
+    Неудачная отправка не раскрывает пользователю наличие аккаунта.
+    """
+    to_email = (to_email or "").strip()
+    if not to_email or not mail_is_configured():
+        return False
+    sender = (os.environ.get("MAIL_FROM") or os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "").strip()
+    try:
+        resend_key = (os.environ.get("RESEND_API_KEY") or "").strip()
+        if resend_key:
+            if not sender:
+                return False
+            rr = requests.post("https://api.resend.com/emails", timeout=15,
+                               headers={"Authorization": "Bearer " + resend_key, "Content-Type": "application/json"},
+                               json={"from": sender, "to": [to_email], "subject": subject, "text": body})
+            if rr.status_code not in (200, 201):
+                print("Email send error (Resend):", rr.status_code, flush=True)
+                return False
+            return True
+        host = (os.environ.get("SMTP_HOST") or "").strip()
+        port = int(os.environ.get("SMTP_PORT") or 465)
+        user = (os.environ.get("SMTP_USER") or "").strip()
+        password = os.environ.get("SMTP_PASSWORD") or ""
+        if not host or not sender:
+            return False
+        msg = EmailMessage()
+        msg["From"] = sender
+        msg["To"] = to_email
+        msg["Subject"] = subject
+        msg.set_content(body)
+        use_ssl = (os.environ.get("SMTP_SSL") or "").strip().lower() not in ("0", "false", "no")
+        if port == 587 and not os.environ.get("SMTP_SSL"):
+            use_ssl = False
+        smtp = smtplib.SMTP_SSL(host, port, timeout=18) if use_ssl else smtplib.SMTP(host, port, timeout=18)
+        try:
+            smtp.ehlo()
+            if not use_ssl and (os.environ.get("SMTP_TLS") or "1").strip().lower() not in ("0", "false", "no"):
+                smtp.starttls(); smtp.ehlo()
+            if user:
+                smtp.login(user, password)
+            smtp.send_message(msg)
+        finally:
+            try: smtp.quit()
+            except Exception: pass
+        return True
+    except Exception as exc:
+        print("Email send error:", type(exc).__name__, str(exc)[:180], flush=True)
+        return False
+
+
+def password_reset_hash(raw_token):
+    return hashlib.sha256((raw_token or "").encode("utf-8")).hexdigest()
+
+
+def public_link(path):
+    base = (os.environ.get("PUBLIC_BASE_URL") or request.url_root or "").rstrip("/")
+    return base + "/" + str(path).lstrip("/")
+
+
+def password_reset_user(raw_token):
+    if not raw_token or len(raw_token) < 24:
+        return None
+    tok = PasswordResetToken.query.filter_by(token_hash=password_reset_hash(raw_token)).first()
+    if not tok or tok.used_at or not tok.expires_at or tok.expires_at < datetime.utcnow():
+        return None
+    u = db.session.get(User, tok.user_id)
+    if not u or not u.is_active:
+        return None
+    return u
+
+
+def google_oauth_ready():
+    return bool((os.environ.get("GOOGLE_CLIENT_ID") or "").strip() and (os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip())
+
+
+def safe_next_url(value):
+    value = (value or "").strip()
+    if value.startswith("/") and not value.startswith("//") and "\\" not in value:
+        return value
+    return "/account"
+
+
+def merge_email_user_into_session(u, next_url=None):
+    session["user_id"] = u.id
+    session.permanent = True
+    merge_guest_data(u)
+    return redirect(safe_next_url(next_url) if next_url else url_for("index"))
+
+
 def normalize_phone_digits(phone):
     digits = re.sub(r"\D", "", str(phone or ""))
     if digits.startswith("8") and len(digits) == 11:
@@ -574,6 +687,63 @@ def get_db_path():
     uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
     return uri[len("sqlite:///"):] if uri.startswith("sqlite:///") else os.path.join(os.path.dirname(__file__), "ucenka.db")
 
+
+_db_init_lock = __import__("threading").Lock()
+
+def ensure_database_ready():
+    """Создать таблицы и один раз наполнить постоянную PostgreSQL каталогом.
+
+    Исходные 456 товаров, категории и стартовые заявки читаются из приложенного
+    к образу SQLite только для чтения. Все последующие аккаунты/заказы/поиски
+    на Layero пишутся уже в постоянную базу и переживают сборки и перезапуски.
+    """
+    if getattr(app, "_db_ready", False):
+        return
+    with _db_init_lock:
+        if getattr(app, "_db_ready", False):
+            return
+        db.create_all()
+        if app.config.get("DATABASE_BACKEND") == "postgresql" and Product.query.count() == 0:
+            source = os.path.join(app.root_path, "ucenka.db")
+            if not os.path.isfile(source):
+                raise RuntimeError("Не найден исходный каталог ucenka.db для первичного наполнения PostgreSQL")
+            src = sqlite3.connect("file:" + source + "?mode=ro", uri=True)
+            src.row_factory = sqlite3.Row
+            try:
+                existing = {r[0] for r in src.execute("select name from sqlite_master where type='table'")}
+                with db.engine.begin() as conn:
+                    for table in db.metadata.sorted_tables:
+                        if table.name not in existing:
+                            continue
+                        rows = src.execute('SELECT * FROM "' + table.name + '"').fetchall()
+                        if not rows:
+                            continue
+                        payload = []
+                        for row in rows:
+                            values = {}
+                            for col in table.columns:
+                                if col.name not in row.keys():
+                                    continue
+                                val = row[col.name]
+                                if val is not None:
+                                    if isinstance(col.type, JSON) and isinstance(val, (str, bytes)):
+                                        val = json.loads(val)
+                                    elif isinstance(col.type, DateTime) and isinstance(val, str):
+                                        val = datetime.fromisoformat(val)
+                                    elif isinstance(col.type, Boolean) and isinstance(val, int):
+                                        val = bool(val)
+                                values[col.name] = val
+                            payload.append(values)
+                        conn.execute(table.insert(), payload)
+                        if "id" in table.c:
+                            conn.execute(text(
+                                'SELECT setval(pg_get_serial_sequence(:t, :c), (SELECT COALESCE(MAX(id), 1) FROM "' + table.name + '"))'
+                            ), {"t": table.name, "c": "id"})
+            finally:
+                src.close()
+        app._db_ready = True
+
+
 def check_admin():
     auth = request.authorization
     return bool(auth and auth.username == "admin" and auth.password == os.environ.get("ADMIN_PASS", "change-me"))
@@ -637,6 +807,21 @@ def index():
             "secondary_link": "/login", "secondary_label": "У меня уже есть аккаунт",
         })
     return render_template("index.html", products=products, ratings=ratings, promos=promos, banners=banners)
+
+
+@app.route("/api/health")
+def api_health():
+    """Публичные флаги готовности без значений секретов и персональных данных."""
+    backend = app.config.get("DATABASE_BACKEND", "sqlite")
+    db_ok = True
+    try:
+        db.session.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return jsonify({"ok": bool(db_ok), "database": backend, "persistent": backend == "postgresql" and db_ok,
+                    "mail_configured": mail_is_configured(), "google_configured": google_oauth_ready(),
+                    "photo_ai": "dinov2-small-int8 + rapidocr", "workers": 1}), (200 if db_ok else 503)
+
 
 @app.route("/catalog")
 def catalog():
@@ -739,7 +924,14 @@ def photo_search_page():
             raise ValueError("Файл больше 8 МБ")
         img = Image.open(io.BytesIO(data)); img.load()
         thumb_bytes, preview = smart_search.thumbnail(img)
-        analysis = smart_search.search_image(data, db_path=get_db_path(), limit=24)
+        # Только один фото-поиск одновременно: затем модели освобождаются, чтобы
+        # процесс не превышал лимит памяти Layero Free. Обычные страницы работают
+        # параллельно во втором потоке gunicorn.
+        with smart_search._search_lock:
+            try:
+                analysis = smart_search.search_image(data, db_path=get_db_path(), limit=24)
+            finally:
+                smart_search.release_models()
         exact_ids = [int(x["product_id"]) for x in analysis.get("exact", [])]
         similar_ids = [int(x["product_id"]) for x in analysis.get("similar", [])]
         all_ids = list(dict.fromkeys(exact_ids + similar_ids))
@@ -819,13 +1011,77 @@ def login_page():
         phone = re.sub(r"\D", "", request.form.get("phone") or "")
         pwd = request.form.get("password") or ""
         u = User.query.filter_by(email=email).first() if email else (User.query.filter_by(phone=phone).first() if phone else None)
-        if u and u.password_hash and check_password_hash(u.password_hash, pwd):
+        if u and u.is_active and u.password_hash and check_password_hash(u.password_hash, pwd):
             session["user_id"] = u.id
             session.permanent = True
             merge_guest_data(u)
-            return redirect(request.args.get("next") or url_for("index"))
-        flash("Неверный логин или пароль", "err")
-    return render_template("login.html")
+            nxt = request.args.get("next") or request.form.get("next") or ""
+            return redirect(safe_next_url(nxt) if nxt else url_for("index"))
+        if u and u.is_active and not u.password_hash and not phone:
+            flash("Этот аккаунт создан через Google. Нажмите «Войти через Google» или восстановите пароль по e-mail.", "err")
+        else:
+            flash("Неверный e-mail/телефон или пароль. Проверьте раскладку и попробуйте ещё раз.", "err")
+    return render_template("login.html", next_url=request.args.get("next") or request.form.get("next") or "",
+                           google_ready=google_oauth_ready(), mail_ready=mail_is_configured())
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        if not mail_is_configured():
+            flash("Отправка писем временно не настроена. Позвоните нам: " + "+7 934 010-77-70 — поможем восстановить доступ.", "err")
+            return render_template("forgot_password.html", email=email, mail_ready=False)
+        if email:
+            u = User.query.filter_by(email=email).first()
+            if u and u.is_active and u.email:
+                cutoff = datetime.utcnow() - timedelta(minutes=15)
+                recent = PasswordResetToken.query.filter(PasswordResetToken.user_id == u.id, PasswordResetToken.created_at >= cutoff).count()
+                if recent < 5:
+                    raw = secrets.token_urlsafe(32)
+                    db.session.add(PasswordResetToken(user_id=u.id, token_hash=password_reset_hash(raw),
+                                                      expires_at=datetime.utcnow() + timedelta(minutes=30)))
+                    db.session.commit()
+                    link = public_link("reset-password/" + raw)
+                    body = ("Здравствуйте, " + (u.name or "покупатель") + "!\n\n"
+                            "Вы запросили восстановление пароля в магазине «Уценка Плюс».\n"
+                            "Откройте ссылку (действует 30 минут):\n" + link + "\n\n"
+                            "Если это были не вы, просто проигнорируйте письмо — старый пароль останется прежним.\n\n"
+                            "Уценка Плюс · " + (os.environ.get("PUBLIC_BASE_URL") or "https://ucenka-plus-main.layero.app"))
+                    if not send_email(u.email, "Восстановление пароля — Уценка Плюс", body):
+                        flash("Не удалось отправить письмо. Попробуйте ещё раз через пару минут или позвоните нам.", "err")
+                        return render_template("forgot_password.html", email=email, mail_ready=True)
+        # Не раскрываем, зарегистрирован ли адрес: ответ одинаков для любого корректного e-mail.
+        flash("Если такой e-mail зарегистрирован, мы отправили на него ссылку для восстановления. Проверьте также папку «Спам».", "ok")
+        return redirect(url_for("login_page"))
+    return render_template("forgot_password.html", email=request.args.get("email", ""), mail_ready=mail_is_configured())
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    u = password_reset_user(token)
+    if not u:
+        return render_template("reset_password.html", valid=False, token="", email=""), 410
+    if request.method == "POST":
+        pwd = request.form.get("password") or ""
+        confirm = request.form.get("password_confirm") or ""
+        if len(pwd) < PASSWORD_MIN_LENGTH:
+            flash("Пароль должен быть не короче " + str(PASSWORD_MIN_LENGTH) + " символов.", "err")
+        elif pwd != confirm:
+            flash("Пароли не совпали. Введите новый пароль ещё раз.", "err")
+        elif len(pwd) > 256:
+            flash("Слишком длинный пароль.", "err")
+        else:
+            u.password_hash = generate_password_hash(pwd)
+            if not u.provider or u.provider == "google":
+                u.provider = "local"
+            now = datetime.utcnow()
+            PasswordResetToken.query.filter_by(user_id=u.id).update({"used_at": now}, synchronize_session=False)
+            db.session.commit()
+            session.clear()
+            flash("Пароль успешно изменён. Войдите с новым паролем.", "ok")
+            return redirect(url_for("login_page"))
+    return render_template("reset_password.html", valid=True, token=token, email=u.email or "")
+
 
 @app.route("/register", methods=["GET", "POST"])
 def register_page():
@@ -836,6 +1092,9 @@ def register_page():
         pwd = request.form.get("password") or ""
         if not pwd or (not email and not phone):
             flash("Укажите e-mail/телефон и пароль", "err")
+            return render_template("register.html")
+        if len(pwd) < PASSWORD_MIN_LENGTH or len(pwd) > 256:
+            flash("Пароль должен быть от 6 до 256 символов.", "err")
             return render_template("register.html")
         existing = (User.query.filter_by(email=email).first() if email else None) or (User.query.filter_by(phone=phone).first() if phone else None)
         if existing:
@@ -872,6 +1131,39 @@ def account_update():
     u.phone = re.sub(r"\D", "", request.form.get("phone") or u.phone or "")
     db.session.commit()
     return redirect(url_for("account_page"))
+
+
+@app.route("/account/password", methods=["POST"])
+def account_password_change():
+    u = get_user()
+    if not u:
+        return redirect(url_for("login_page", next="/account"))
+    current = request.form.get("current_password") or ""
+    pwd = request.form.get("new_password") or ""
+    confirm = request.form.get("new_password_confirm") or ""
+    if u.password_hash and not check_password_hash(u.password_hash, current):
+        flash("Текущий пароль введён неверно. Пароль не изменён.", "err")
+        return redirect(url_for("account_page") + "#security")
+    if len(pwd) < PASSWORD_MIN_LENGTH:
+        flash("Новый пароль должен быть не короче " + str(PASSWORD_MIN_LENGTH) + " символов.", "err")
+        return redirect(url_for("account_page") + "#security")
+    if len(pwd) > 256:
+        flash("Слишком длинный пароль.", "err")
+        return redirect(url_for("account_page") + "#security")
+    if pwd != confirm:
+        flash("Новый пароль и подтверждение не совпадают.", "err")
+        return redirect(url_for("account_page") + "#security")
+    if u.password_hash and check_password_hash(u.password_hash, pwd):
+        flash("Новый пароль должен отличаться от текущего.", "err")
+        return redirect(url_for("account_page") + "#security")
+    u.password_hash = generate_password_hash(pwd)
+    u.provider = "local"
+    now = datetime.utcnow()
+    PasswordResetToken.query.filter_by(user_id=u.id).update({"used_at": now}, synchronize_session=False)
+    db.session.commit()
+    flash("Пароль изменён. Используйте новый пароль при следующем входе.", "ok")
+    return redirect(url_for("account_page") + "#security")
+
 
 
 @app.route("/account/avatar", methods=["POST"])
@@ -940,9 +1232,88 @@ def bonuses_page():
                            recommended=get_recommendations(8))
 
 
+@app.route("/auth/google")
+def auth_google():
+    """Начало входа через Google OAuth 2.0 (Authorization Code + state)."""
+    if not google_oauth_ready():
+        flash("Вход через Google ещё не подключён администратором. Пока используйте e-mail и пароль.", "err")
+        return redirect(url_for("login_page"))
+    state = secrets.token_urlsafe(32)
+    redirect_uri = (os.environ.get("GOOGLE_REDIRECT_URI") or url_for("auth_google_callback", _external=True)).strip()
+    session["google_oauth_state"] = state
+    session["google_oauth_redirect_uri"] = redirect_uri
+    session["google_oauth_next"] = request.args.get("next") or ""
+    params = {"client_id": os.environ["GOOGLE_CLIENT_ID"].strip(), "redirect_uri": redirect_uri,
+              "response_type": "code", "scope": "openid email profile", "state": state,
+              "prompt": "select_account", "access_type": "online"}
+    return redirect("https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params))
+
+
+@app.route("/auth/google/callback")
+def auth_google_callback():
+    if request.args.get("error"):
+        flash("Вход через Google отменён или не разрешён.", "err")
+        return redirect(url_for("login_page"))
+    expected = session.pop("google_oauth_state", "")
+    received = request.args.get("state") or ""
+    redirect_uri = session.pop("google_oauth_redirect_uri", "") or (os.environ.get("GOOGLE_REDIRECT_URI") or "")
+    next_url = session.pop("google_oauth_next", "")
+    if not expected or not received or not hmac.compare_digest(str(expected), str(received)):
+        flash("Сессия входа через Google устарела. Нажмите кнопку ещё раз.", "err")
+        return redirect(url_for("login_page"))
+    if not google_oauth_ready():
+        flash("Вход через Google не настроен.", "err")
+        return redirect(url_for("login_page"))
+    code = request.args.get("code") or ""
+    if not code:
+        flash("Google не вернул код подтверждения. Попробуйте ещё раз.", "err")
+        return redirect(url_for("login_page"))
+    try:
+        rr = requests.post("https://oauth2.googleapis.com/token", timeout=20, data={
+            "code": code, "client_id": os.environ["GOOGLE_CLIENT_ID"].strip(),
+            "client_secret": os.environ["GOOGLE_CLIENT_SECRET"].strip(),
+            "redirect_uri": redirect_uri, "grant_type": "authorization_code"})
+        if rr.status_code != 200 or not rr.json().get("access_token"):
+            flash("Не удалось подтвердить вход через Google. Попробуйте ещё раз.", "err")
+            return redirect(url_for("login_page"))
+        ui = requests.get("https://www.googleapis.com/oauth2/v3/userinfo", timeout=15,
+                          headers={"Authorization": "Bearer " + rr.json()["access_token"]})
+        if ui.status_code != 200:
+            flash("Google не передал данные профиля. Попробуйте ещё раз.", "err")
+            return redirect(url_for("login_page"))
+        profile = ui.json()
+        subject = str(profile.get("sub") or "")
+        email = (profile.get("email") or "").strip().lower()
+        if not subject or not email or profile.get("email_verified") not in (True, "true", "True"):
+            flash("Не удалось получить подтверждённый e-mail Google.", "err")
+            return redirect(url_for("login_page"))
+        ident = OAuthIdentity.query.filter_by(provider="google", subject=subject).first()
+        u = db.session.get(User, ident.user_id) if ident else None
+        if not u:
+            u = User.query.filter(func.lower(User.email) == email).first()
+        if not u:
+            u = User(email=email, name=(profile.get("name") or email.split("@")[0])[:150], provider="google",
+                     password_hash=None, bonus_balance=0.0, created_at=datetime.utcnow())
+            db.session.add(u); db.session.flush()
+        if not ident:
+            db.session.add(OAuthIdentity(user_id=u.id, provider="google", subject=subject, email=email))
+        db.session.commit()
+        if not u.is_active:
+            flash("Аккаунт отключён. Обратитесь в поддержку магазина.", "err")
+            return redirect(url_for("login_page"))
+    except Exception as exc:
+        db.session.rollback()
+        print("Google OAuth error:", type(exc).__name__, str(exc)[:160], flush=True)
+        flash("Не удалось войти через Google. Попробуйте войти по e-mail или повторить позже.", "err")
+        return redirect(url_for("login_page"))
+    return merge_email_user_into_session(u, next_url)
+
+
 @app.route("/auth/oauth/<provider>")
 def auth_oauth(provider):
-    flash(f"Вход через {provider} в разработке. Используйте e-mail или телефон.", "err")
+    if provider == "google":
+        return redirect(url_for("auth_google", next=request.args.get("next", "")))
+    flash("Этот способ входа пока недоступен. Используйте e-mail/пароль или Google.", "err")
     return redirect(url_for("login_page"))
 
 @app.route("/api/fav/toggle", methods=["POST"])
@@ -1209,10 +1580,17 @@ def search_demand_thumbnail(eid):
 
 @app.before_request
 def _ensure_tables():
-    if not getattr(app, "_tables_ok", False):
-        try: db.create_all(); app._tables_ok = True
-        except Exception: pass
+    if not getattr(app, "_db_ready", False):
+        ensure_database_ready()
+
+
+try:
+    # При старте gunicorn таблицы/первичное наполнение PostgreSQL выполняются один раз.
+    with app.app_context():
+        ensure_database_ready()
+except Exception as _startup_db_error:
+    print("DB bootstrap deferred:", repr(_startup_db_error), flush=True)
 
 if __name__ == "__main__":
-    with app.app_context(): db.create_all()
+    with app.app_context(): ensure_database_ready()
     app.run(debug=False, host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))

@@ -86,6 +86,30 @@ class User(db.Model):
     bonus_balance = db.Column(db.Float, default=0.0)
 
 
+class OAuthIdentity(db.Model):
+    """Связь аккаунта покупателя с внешним провайдером входа (Google и т.п.)."""
+    __tablename__ = "oauth_identity"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    provider = db.Column(db.String(40), nullable=False)
+    subject = db.Column(db.String(255), nullable=False)
+    email = db.Column(db.String(200), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship("User")
+    __table_args__ = (db.UniqueConstraint("provider", "subject", name="uq_oauth_provider_subject"),)
+
+
+class PasswordResetToken(db.Model):
+    """Одноразовая ссылка восстановления пароля. В БД хранится только SHA-256 токена."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship("User")
+
+
 class ProductView(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)

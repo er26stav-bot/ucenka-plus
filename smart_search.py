@@ -4,15 +4,19 @@
 Что умеет:
   * читает русский текст со скриншота (RapidOCR, кириллическая PP-OCRv5);
   * ищет товар по бренду, названию, мощности, модели/артикулу (нечёткое сравнение);
-  * сравнивает изображение с фото каталога по CLIP-эмбеддингам (форма, цвет, вид);
+  * сравнивает изображение с фото каталога по DINOv2-эмбеддингам (форма, цвет, вид);
   * сначала находит тот же товар даже на другом фоне/в другом масштабе;
   * если точного товара нет — подбирает аналоги только в распознанной категории.
 
 Все модели работают локально из каталога models/, интернет и API-ключи не нужны.
 """
 import io
+import gc
 import json
 import os
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("ORT_NUM_THREADS", "1")
 import re
 import sqlite3
 import threading
@@ -26,11 +30,13 @@ from rapidfuzz import fuzz
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OCR_MODELS_DIR = os.path.join(BASE_DIR, "models", "ocr")
-VISION_MODEL_PATH = os.path.join(BASE_DIR, "models", "vision", "clip_vision_int8.onnx")
+VISION_MODEL_PATH = os.path.join(BASE_DIR, "models", "vision", "dinov2_small_int8.onnx")
 VISUAL_INDEX_PATH = os.path.join(BASE_DIR, "data", "visual_index.npz")
 
-CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
-CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
+VISION_RESIZE = 256
+VISION_IMAGE_SIZE = 224
+VISION_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+VISION_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 _vision_session = None
 _ocr_engine = None
@@ -38,6 +44,7 @@ _visual_index = None
 _init_lock = threading.Lock()
 _vision_lock = threading.Lock()
 _ocr_lock = threading.Lock()
+_search_lock = threading.RLock()
 _catalog_cache = {}
 
 
@@ -134,8 +141,38 @@ def _get_ocr():
                     "Det.lang_type": "ch",
                     "Global.model_root_dir": OCR_MODELS_DIR,
                     "Global.log_level": "error",
+                    # Layero Free = 256 МБ. Не раздуваем большие снимки и не
+                    # обрабатываем десятки текстовых строк одним пакетом:
+                    # это ограничивает пиковую память OCR при том же качестве.
+                    "Det.limit_type": "max",
+                    "Det.limit_side_len": 512,
+                    "Rec.rec_batch_num": 1,
+                    "Cls.cls_batch_num": 1,
+                    "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
                 })
     return _ocr_engine
+
+
+def release_models():
+    """Освободить тяжёлую визуальную модель после запроса (Layero Free = 256 МБ).
+
+    Вызывается под _search_lock из веб-маршрута. Следующий поиск загрузит модели
+    заново за секунду, зато между запросами сайт занимает около 170 МБ, а не
+    210+ МБ, и может работать параллельно с обычными страницами без OOM.
+    OCR-движок остаётся тёплым: его повторная загрузка давала нежелательный пик.
+    """
+    global _vision_session
+    _vision_session = None
+    gc.collect()
+    # Linux (Layero): вернуть освобождённую нативную память ONNX/glibc ОС,
+    # чтобы длинная серия фото-поисков не накапливала зарезервированные арены.
+    try:
+        if os.name == "posix":
+            import ctypes
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 
 def _get_vision():
@@ -144,7 +181,14 @@ def _get_vision():
         with _init_lock:
             if _vision_session is None:
                 ort.set_default_logger_severity(3)
-                _vision_session = ort.InferenceSession(VISION_MODEL_PATH, providers=["CPUExecutionProvider"])
+                # Layero Free: 256 МБ на весь процесс. DINOv2-small INT8 занимает
+                # заметно меньше CLIP ViT-B/32, а для узнавания конкретного товара
+                # (а не только типа) подходит лучше. Арену памяти отключаем.
+                opts = ort.SessionOptions()
+                opts.intra_op_num_threads = 1
+                opts.inter_op_num_threads = 1
+                opts.enable_cpu_mem_arena = False
+                _vision_session = ort.InferenceSession(VISION_MODEL_PATH, sess_options=opts, providers=["CPUExecutionProvider"])
     return _vision_session
 
 
@@ -178,17 +222,19 @@ def _open_rgb(data):
 def _embed_vision(data, image=None):
     img = image if image is not None else _open_rgb(data)
     w, h = img.size
-    ratio = 224 / min(w, h)
-    nw, nh = max(224, round(w * ratio)), max(224, round(h * ratio))
+    # Предобработка onnx-community/dinov2-small: RGB, короткая сторона 256,
+    # центральный кроп 224, нормализация ImageNet.
+    ratio = VISION_RESIZE / min(w, h)
+    nw, nh = max(VISION_RESIZE, round(w * ratio)), max(VISION_RESIZE, round(h * ratio))
     img = img.resize((nw, nh), Image.Resampling.BICUBIC)
-    left, top = (nw - 224) // 2, (nh - 224) // 2
-    img = img.crop((left, top, left + 224, top + 224))
+    left, top = (nw - VISION_IMAGE_SIZE) // 2, (nh - VISION_IMAGE_SIZE) // 2
+    img = img.crop((left, top, left + VISION_IMAGE_SIZE, top + VISION_IMAGE_SIZE))
     arr = np.asarray(img, dtype=np.float32) / 255.0
-    arr = (arr - CLIP_MEAN) / CLIP_STD
+    arr = (arr - VISION_MEAN) / VISION_STD
     arr = arr.transpose(2, 0, 1)[None]
     session = _get_vision()
     with _vision_lock:
-        out = session.run(None, {"pixel_values": arr})[0][0]
+        out = session.run(None, {"pixel_values": arr})[0][0, 0]
     out = np.asarray(out, dtype=np.float32)
     return out / max(1e-9, float(np.linalg.norm(out)))
 
@@ -467,10 +513,13 @@ def search_image(data, db_path=None, limit=24):
     if not exact and visual_rank:
         best_pid, best_sim = visual_rank[0]
         second_sim = visual_rank[1][1] if len(visual_rank) > 1 else 0.0
-        # Тот же товар на другом фоне/под другим углом: допускаем небольшое снижение
-        # близости, но требуем заметного отрыва от второго товара. Если фото буквально
-        # совпадает с эталоном, отрыв может быть меньше.
-        if best_sim >= 0.975 or (best_sim >= 0.900 and (best_sim - second_sim) >= 0.050):
+        # DINOv2-small: пороги откалиброваны на 120 случайных товарах с поворотами,
+        # затемнением, уменьшением и размытием. Уверенное совпадение требует заметного
+        # отрыва от следующего товара; буквально то же фото узнаётся при sim >= .975.
+        gap = best_sim - second_sim
+        confident = (best_sim >= 0.975 or (best_sim >= 0.900 and gap >= 0.030)
+                     or (best_sim >= 0.840 and gap >= 0.050) or (best_sim >= 0.780 and gap >= 0.100))
+        if confident:
             p = by_id.get(best_pid)
             if p:
                 exact.append({"product_id": best_pid, "reason": "visual", "score": round(best_sim * 100, 2),

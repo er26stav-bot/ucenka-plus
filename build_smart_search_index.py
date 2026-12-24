@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Пересобрать индекс CLIP для умного поиска по фото.
+"""Пересобрать индекс DINOv2-small для умного поиска по фото.
 
 Запуск: python build_smart_search_index.py
-Модель: models/vision/clip_vision_int8.onnx (лежит в проекте, интернет не нужен).
+Модель: models/vision/dinov2_small_int8.onnx (лежит в проекте, интернет не нужен).
 Результат: data/visual_index.npz.
 """
 import json
@@ -16,16 +16,17 @@ import onnxruntime as ort
 from PIL import Image, ImageOps
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "models", "vision", "clip_vision_int8.onnx")
+MODEL_PATH = os.path.join(BASE_DIR, "models", "vision", "dinov2_small_int8.onnx")
 OUT_PATH = os.path.join(BASE_DIR, "data", "visual_index.npz")
 
-CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
-CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
+RESIZE = 256
 IMAGE_SIZE = 224
+VISION_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+VISION_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 def preprocess_clip(img):
-    """Точная предобработка Xenova/clip-vit-base-patch32: RGB, shortest edge 224, center crop, CLIP normalize."""
+    """Предобработка onnx-community/dinov2-small: RGB, короткая сторона 256, кроп 224, ImageNet normalize."""
     img = ImageOps.exif_transpose(img)
     if getattr(img, "is_animated", False):
         img.seek(0)
@@ -36,13 +37,13 @@ def preprocess_clip(img):
         img = bg
     img = img.convert("RGB")
     w, h = img.size
-    ratio = IMAGE_SIZE / min(w, h)
-    nw, nh = max(IMAGE_SIZE, round(w * ratio)), max(IMAGE_SIZE, round(h * ratio))
+    ratio = RESIZE / min(w, h)
+    nw, nh = max(RESIZE, round(w * ratio)), max(RESIZE, round(h * ratio))
     img = img.resize((nw, nh), Image.Resampling.BICUBIC)
     left, top = (nw - IMAGE_SIZE) // 2, (nh - IMAGE_SIZE) // 2
     img = img.crop((left, top, left + IMAGE_SIZE, top + IMAGE_SIZE))
     arr = np.asarray(img, dtype=np.float32) / 255.0
-    arr = (arr - CLIP_MEAN) / CLIP_STD
+    arr = (arr - VISION_MEAN) / VISION_STD
     return arr.transpose(2, 0, 1)
 
 
@@ -60,10 +61,10 @@ def embed_images(session, images, batch_size=1):
         img = item if isinstance(item, Image.Image) else Image.open(item)
         batch.append(preprocess_clip(img))
         if len(batch) >= batch_size:
-            out.append(session.run(None, {"pixel_values": np.stack(batch)})[0])
+            out.append(session.run(None, {"pixel_values": np.stack(batch)})[0][:, 0])
             batch = []
     if batch:
-        out.append(session.run(None, {"pixel_values": np.stack(batch)})[0])
+        out.append(session.run(None, {"pixel_values": np.stack(batch)})[0][:, 0])
     return normalize_vectors(np.concatenate(out, axis=0))
 
 

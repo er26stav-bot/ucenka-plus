@@ -1,19 +1,31 @@
 {% extends "base.html" %}
+{% block title %}Вход — Уценка Плюс{% endblock %}
 {% block content %}
 <div class="container auth-page">
+  <span class="auth-eyebrow">ЛИЧНЫЙ КАБИНЕТ</span>
   <h1>Вход</h1>
+  <p class="auth-lead">Войдите, чтобы видеть историю покупок, бонусы и персональные подборки.</p>
   <div class="auth-benefits">
     <div class="auth-benefits-icon" aria-hidden="true">🎁</div>
     <div><strong>Зарегистрируйся, чтобы получать промокоды, новости об акциях и скидках</strong>
       <p>Нет аккаунта? <a href="/register">Зарегистрироваться</a> — это быстро и бесплатно.</p></div>
   </div>
-  <form method="post" class="auth-form">
-    <label>E-mail<input type="email" name="email"></label>
-    <label>или телефон<input type="tel" name="phone"></label>
-    <label>Пароль<input type="password" name="password" required></label>
+  <form method="post" class="auth-form" action="{{ url_for('login_page', next=next_url) if next_url else url_for('login_page') }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <label>E-mail<input type="email" name="email" autocomplete="username" inputmode="email" value="{{ request.form.get('email', '') }}" placeholder="name@example.ru"></label>
+    <label>Пароль
+      <span class="password-input-line"><input type="password" name="password" autocomplete="current-password" required placeholder="Ваш пароль"></span>
+    </label>
+    <div class="auth-form-help"><span>Вход также доступен по телефону из личного кабинета</span><a href="/forgot-password">Забыли пароль?</a></div>
     <button type="submit" class="btn btn-primary">Войти</button>
   </form>
-  <div class="oauth-row"><a class="btn btn-ghost" href="/auth/oauth/google">Google</a><a class="btn btn-ghost" href="/auth/oauth/vk">VK</a></div>
-  <p class="muted auth-page-note">После входа вы сможете загрузить фото профиля, увидеть историю просмотров и персональные рекомендации.</p>
+  <div class="auth-divider"><span>или</span></div>
+  <a class="btn btn-google" href="/auth/google{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">
+    <svg width="19" height="19" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.6 39.6 16.3 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.2-.1-2.4-.4-3.5z"/></svg>
+    <span>Войти через Google</span>
+  </a>
+  {% if not google_ready %}<p class="auth-oauth-hint">Вход через Google подключается. Если кнопка пока не сработала, войдите по e-mail и паролю.</p>{% endif %}
+  <p class="muted auth-page-note">Нет аккаунта? <a href="/register">Зарегистрироваться</a> — это быстро и бесплатно.</p>
+  <p class="muted auth-page-note">Не получается войти? <a href="/forgot-password">Восстановить пароль</a> или позвоните: <a href="tel:{{ PHONE_RAW }}">{{ PHONE }}</a>.</p>
 </div>
 {% endblock %}

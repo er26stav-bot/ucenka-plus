@@ -151,6 +151,46 @@
 .photo-processing-overlay small { max-width:300px; color:#cbd5e1; font-size:.82rem; line-height:1.4; }
 @keyframes photo-spin { to { transform:rotate(360deg); } }
 
+/* ---------- Вход, восстановление и смена пароля ---------- */
+.auth-page .auth-eyebrow { display:inline-block; margin-bottom:5px; color:#c2410c; font-size:10px; line-height:1.2; font-weight:850; letter-spacing:.1em; }
+.auth-page h1 { margin:0 0 7px; }
+.auth-lead { margin:0 0 16px; color:#64748b; font-size:.9rem; line-height:1.5; }
+.auth-form-help { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; margin:-3px 0 13px; font-size:.77rem; line-height:1.35; }
+.auth-form-help span { color:#94a3b8; max-width:210px; }
+.auth-form-help a, .account-forgot-link { color:#c2410c; font-weight:700; text-decoration:underline; text-underline-offset:2px; }
+.auth-divider { display:flex; align-items:center; gap:10px; margin:15px 0; color:#94a3b8; font-size:.76rem; }
+.auth-divider::before, .auth-divider::after { content:""; height:1px; flex:1; background:#e2e8f0; }
+.btn-google { width:100%; display:flex; align-items:center; justify-content:center; gap:9px; padding:.72rem 1rem; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#1f2937; font-weight:700; font-size:.9rem; text-decoration:none; box-shadow:0 2px 7px rgba(15,23,42,.04); transition:background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.btn-google:hover { background:#f8fafc; border-color:#94a3b8; box-shadow:0 4px 11px rgba(15,23,42,.08); }
+.btn-google svg { flex:0 0 auto; }
+.auth-oauth-hint { margin:7px 0 0; padding:7px 9px; border-radius:8px; background:#fff7ed; color:#9a3412; font-size:.72rem; line-height:1.4; text-align:center; }
+.auth-notice { margin:0 0 14px; padding:10px 12px; border-radius:11px; font-size:.82rem; line-height:1.5; }
+.auth-notice-warn { background:#fff7ed; border:1px solid #fdba74; color:#7c2d12; }
+.auth-notice a { color:inherit; font-weight:750; text-decoration:underline; }
+.auth-back-links { display:flex; justify-content:space-between; flex-wrap:wrap; gap:7px 12px; margin-top:14px; font-size:.82rem; font-weight:650; }
+.auth-back-links a { color:#c2410c; text-decoration:none; }
+.auth-back-links a:hover { text-decoration:underline; }
+.auth-wide-btn { width:100%; justify-content:center; }
+.password-hint { margin:-2px 0 10px; color:#64748b; font-size:.74rem; line-height:1.4; }
+.auth-form button[disabled] { opacity:.55; cursor:not-allowed; box-shadow:none; }
+
+.account-security-card { margin-top:16px; border-color:#dbe3ed; }
+.account-security-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px 18px; flex-wrap:wrap; margin-bottom:7px; }
+.account-security-head h2 { margin:4px 0 0; }
+.security-status { display:inline-flex; align-items:center; padding:5px 9px; border-radius:999px; background:#f1f5f9; color:#475569; font-size:.72rem; font-weight:650; white-space:nowrap; }
+.account-security-note { margin:0 0 12px; color:#64748b; font-size:.83rem; line-height:1.5; max-width:760px; }
+.account-password-form { max-width:780px; }
+.account-password-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px; }
+.account-security-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px 14px; }
+.account-security-actions .btn { width:auto; }
+.account-forgot-link { font-size:.78rem; }
+@media (max-width: 600px) {
+  .account-password-grid { grid-template-columns:1fr; gap:0; }
+  .auth-page { padding:1.15rem; margin-top:.8rem; }
+  .auth-form-help span { max-width:none; }
+  .security-status { white-space:normal; }
+}
+
 /* ---------- Компактные карточки на главной: первая строка целиком помещается на первом экране ---------- */
 #home-products-section .product-card, .home-live-results .product-card { min-height:0; }
 #home-products-section .product-image, .home-live-results .product-image { aspect-ratio:auto; height:205px; }

@@ -39,6 +39,30 @@
     </section>
   </div>
 
+  <section class="account-card account-security-card" id="security">
+    <div class="account-security-head">
+      <div><span class="profile-eyebrow">БЕЗОПАСНОСТЬ</span><h2>Пароль и защита аккаунта</h2></div>
+      <span class="security-status">{{ '🔑 Пароль установлен' if current_user.password_hash else '🔐 Вы вошли через Google' }}</span>
+    </div>
+    {% if not current_user.password_hash %}
+    <p class="account-security-note">Вы авторизовались через Google. Чтобы входить также по e-mail и паролю, задайте пароль ниже — текущий пароль для этого не нужен.</p>
+    {% else %}
+    <p class="account-security-note">Регулярно меняйте пароль и не сообщайте его никому. После изменения старые ссылки восстановления станут недействительными.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('account_password_change') }}" class="auth-form account-form account-password-form">
+      {% if current_user.password_hash %}<label>Текущий пароль<input type="password" name="current_password" autocomplete="current-password" required placeholder="Введите текущий пароль"></label>{% endif %}
+      <div class="account-password-grid">
+        <label>Новый пароль<input type="password" name="new_password" minlength="6" maxlength="256" autocomplete="new-password" required placeholder="Не короче 6 символов"></label>
+        <label>Повторите новый пароль<input type="password" name="new_password_confirm" minlength="6" maxlength="256" autocomplete="new-password" required placeholder="Ещё раз"></label>
+      </div>
+      <p class="password-hint">Минимум 6 символов. Рекомендуем буквы разного регистра, цифры и знак.</p>
+      <div class="account-security-actions">
+        <button type="submit" class="btn btn-primary">{{ 'Задать пароль' if not current_user.password_hash else 'Изменить пароль' }}</button>
+        <a href="/forgot-password" class="account-forgot-link">Забыли пароль? Восстановить по e-mail</a>
+      </div>
+    </form>
+  </section>
+
   <section class="profile-section">
     <div class="profile-section-head"><h2>Недавно просмотренные</h2><a href="/catalog">Весь каталог →</a></div>
     {% if recently_viewed %}
