@@ -1,0 +1,24 @@
+{% if products %}
+<div class="product-grid live-result-grid">
+  {% for p in products %}
+  {% set r = ratings.get(p.id) %}
+  <div class="product-card">
+    <a href="/product/{{ p.id }}" class="product-image">
+      {% if p.images and p.images|length > 0 %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="eager" decoding="async">{% else %}<div class="no-image">Фото по запросу</div>{% endif %}
+      {% if p.discount_percent %}<span class="badge-discount">−{{ p.discount_percent }}%</span>{% endif %}
+    </a>
+    <button class="fav-btn" onclick="toggleFav({{ p.id }}, this)"><svg class="heart-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+    <div class="product-info">
+      <div class="product-category">{{ p.category.name if p.category else 'Техника' }}</div>
+      <a href="/product/{{ p.id }}"><h3>{{ p.name }}</h3></a>
+      <div class="stars-row">{% if r and r.count %}<span class="stars gold">★★★★★</span> <span class="rating-num">{{ r.avg }} ({{ r.count }})</span>{% else %}<span class="rating-num live-no-reviews">Новинка каталога</span>{% endif %}</div>
+      <div class="price-row"><span class="price">{{ '%.0f'|format(p.price) }} ₽</span>{% if p.best_marketplace_price %}<span class="price-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</span>{% endif %}</div>
+      <div class="stock">{% if p.quantity > 0 %}В наличии: {{ p.quantity }} шт.{% else %}Нет в наличии{% endif %}</div>
+      <div class="card-actions"><button class="btn btn-primary" onclick="addToCart({{ p.id }})">В корзину</button><a class="btn btn-ghost" href="tel:{{ PHONE_RAW }}">📞</a></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="live-empty-state"><div>🔎</div><h2>Ничего не найдено</h2><p>Проверьте написание или попробуйте более общий запрос. Например, «утюг» или «чайник».</p></div>
+{% endif %}

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Уценка Плюс — техника со скидкой в Ставрополе{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261224c">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/features.css') }}?v=20261224c">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/search_compact.css') }}?v=20261224c">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}" data-page="{% if request.path == '/' %}home{% elif request.path == '/search' %}search{% else %}other{% endif %}" data-authenticated="{{ '1' if current_user else '0' }}">
 <header class="header" id="site-header">
   {% set category_menu_short = {'large': 'Крупная техника', 'small': 'Мелкая техника'} %}
   <div class="container header-top">
@@ -23,10 +24,10 @@
       </svg>
       <span class="slogan">{{ SLOGAN }}</span>
     </a>
-    <div class="search-area">
-      <form class="search" action="/catalog" method="get">
-        <input type="text" name="q" placeholder="Поиск по каталогу..." value="{{ request.args.get('q', '') }}" aria-label="Поиск по каталогу">
-        <button type="submit">Найти</button>
+    <div class="search-area js-search-area" data-search-role="header">
+      <form class="search js-search-form" action="/catalog" method="get" role="search" autocomplete="off">
+        <span class="search-loupe" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+        <input id="site-search-input" class="js-live-search-input" type="search" name="q" placeholder="Искать на Уценка Плюс" value="{{ request.args.get('q', '') if request.path == '/catalog' else '' }}" aria-label="Поиск по товарам и брендам" autocomplete="off" autocapitalize="off" spellcheck="false">
       </form>
       <form class="photo-search-trigger-form" action="/photo-search" method="post" enctype="multipart/form-data" title="Найти товар по фотографии">
         <label class="search-camera-btn" for="site-photo-input" aria-label="Искать по фотографии" title="Найти по фото">
@@ -34,6 +35,7 @@
         </label>
         <input id="site-photo-input" class="visually-hidden-file" type="file" name="photo" accept="image/*" onchange="this.form.submit()">
       </form>
+      <div class="search-suggestions js-search-suggestions" role="listbox" hidden></div>
     </div>
     <div class="header-actions">
       <span class="city">📍 Ставрополь</span>
@@ -105,7 +107,8 @@
     </form>
   </div>
 </div>
-<script src="{{ url_for('static', filename='js/main.js') }}"></script>
-<script src="{{ url_for('static', filename='js/features.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=20261224c"></script>
+<script src="{{ url_for('static', filename='js/features.js') }}?v=20261224c"></script>
+<script src="{{ url_for('static', filename='js/search_live.js') }}?v=20261224c"></script>
 </body>
 </html>

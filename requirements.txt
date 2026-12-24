@@ -8,3 +8,6 @@ gunicorn
 requests
 Pillow
 numpy
+rapidocr==3.10.1
+onnxruntime==1.32.0
+rapidfuzz==4.0.1

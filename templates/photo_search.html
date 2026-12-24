@@ -6,7 +6,7 @@
     <a href="/search" class="back-link">← Назад к поиску</a>
     <span class="profile-eyebrow">ВИЗУАЛЬНЫЙ ПОИСК</span>
     <h1>Поиск по фотографии</h1>
-    <p>Загрузите фотографию товара — найдём точные совпадения и похожие модели. Чем крупнее товар на фото и проще фон, тем точнее результат.</p>
+    <p>Загрузите фотографию товара — прочитаем название, бренд и модель, сравним форму и цвет с каталогом. Чем крупнее товар на фото и проще фон, тем точнее результат.</p>
   </div>
   <div class="photo-search-upload-row">
     <form action="/photo-search" method="post" enctype="multipart/form-data" class="photo-upload-form">
@@ -17,40 +17,66 @@
     {% if preview %}<div class="photo-query-preview"><img src="{{ preview }}" alt="Ваше фото для поиска"><span>Ваше фото</span></div>{% endif %}
     {% if error %}<div class="flash err">{{ error }}</div>{% endif %}
   </div>
-  {% if results %}
-    {% set exact = results|selectattr('exact')|list %}
-    {% if exact %}
+
+  {% if analysis %}
+    {% if analysis.ocr_text or analysis.brand or analysis.model or analysis.powers %}
+    <div class="recognition-summary">
+      <div class="recognition-title"><span aria-hidden="true">🔎</span> На изображении распознано</div>
+      <div class="recognition-chips">
+        {% if analysis.predicted_category_name %}<span class="recognition-chip type">Тип: {{ analysis.predicted_category_name }}</span>{% endif %}
+        {% if analysis.brand %}<span class="recognition-chip">Бренд: {{ analysis.brand|capitalize }}</span>{% endif %}
+        {% if analysis.powers %}<span class="recognition-chip">Мощность: {{ analysis.powers[0] }} Вт</span>{% endif %}
+        {% if analysis.model %}<span class="recognition-chip model">Модель: {{ analysis.model }}</span>{% endif %}
+      </div>
+      {% if analysis.ocr_text %}<details class="ocr-details"><summary>Показать распознанный текст</summary><p>{{ analysis.ocr_text }}</p></details>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if exact_results %}
     <section class="photo-results-section photo-exact-section">
-      <div class="photo-results-heading"><span class="photo-result-dot exact"></span><h2>Точное совпадение</h2><span class="photo-results-count">{{ exact|length }}</span></div>
-      <p class="photo-results-note">Фотография совпала с фото товара из каталога.</p>
+      <div class="photo-results-heading"><span class="photo-result-dot exact"></span><h2>Точное совпадение</h2><span class="photo-results-count">{{ exact_results|length }}</span></div>
+      <p class="photo-results-note">Это тот же самый товар из нашего каталога.</p>
       <div class="photo-results-grid">
-        {% for r in exact %}{% set p = r.product %}
+        {% for r in exact_results %}{% set p = r.product %}
         <a href="/product/{{ p.id }}" class="photo-result-card photo-exact-card">
-          <div class="photo-result-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% endif %}<span class="photo-match-badge exact">Точное совпадение</span>{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
-          <div class="photo-result-info"><h3>{{ p.name }}</h3><div class="photo-result-price">{{ '%.0f'|format(p.price) }} ₽{% if p.best_marketplace_price %}<s>{{ '%.0f'|format(p.best_marketplace_price) }} ₽</s>{% endif %}</div><span class="photo-result-category">{{ p.category.name if p.category else 'Техника' }}</span></div>
+          <div class="photo-result-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="eager">{% endif %}<span class="photo-match-badge exact">Точное совпадение</span>{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
+          <div class="photo-result-info"><h3>{{ p.name }}</h3><div class="photo-result-price">{{ '%.0f'|format(p.price) }} ₽{% if p.best_marketplace_price %}<s>{{ '%.0f'|format(p.best_marketplace_price) }} ₽</s>{% endif %}</div><span class="photo-result-category">{{ p.category.name if p.category else 'Техника' }}</span>{% if r.method %}<span class="recognition-reason">{{ r.method }}</span>{% endif %}</div>
         </a>{% endfor %}
       </div>
     </section>
+    {% else %}
+    <div class="photo-not-found" role="status">
+      <div class="photo-not-found-icon" aria-hidden="true">😔</div>
+      <div>
+        <h2>Данный товар пока отсутствует в нашем магазине, посмотрите аналоги ниже</h2>
+        <p>{% if analysis.predicted_category_name %}Категория запроса: <b>«{{ analysis.predicted_category_name }}»</b>.{% endif %} Мы не показываем товары других типов — только ближайшие по характеристикам позиции.</p>
+      </div>
+    </div>
     {% endif %}
-    {% set similar = results|rejectattr('exact')|list %}
-    {% if similar %}
-    <section class="photo-results-section">
-      <div class="photo-results-heading"><span class="photo-result-dot similar"></span><h2>Похожие товары</h2><span class="photo-results-count">{{ similar|length }}</span></div>
-      <p class="photo-results-note">Совпадение неполное — показаны товары с наиболее похожим изображением, цветом или формой.</p>
+
+    {% if similar_results %}
+    <section class="photo-results-section photo-similar-section">
+      <div class="photo-results-heading"><span class="photo-result-dot similar"></span><h2>{% if exact_results %}Похожие товары{% else %}Похожие аналоги{% endif %}</h2><span class="photo-results-count">{{ similar_results|length }}</span></div>
+      <p class="photo-results-note">{% if exact_results %}Другие товары той же категории{% if analysis.predicted_category_name %} «{{ analysis.predicted_category_name }}»{% endif %} — форма, цвет и характеристики.{% else %}Подобраны именно в категории{% if analysis.predicted_category_name %} «{{ analysis.predicted_category_name }}»{% endif %} по визуальному сходству и характеристикам.{% endif %}</p>
       <div class="photo-results-grid">
-        {% for r in similar %}{% set p = r.product %}
+        {% for r in similar_results %}{% set p = r.product %}
         <a href="/product/{{ p.id }}" class="photo-result-card">
-          <div class="photo-result-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% endif %}<span class="photo-match-badge similar">Похожее фото</span>{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
+          <div class="photo-result-img">{% if p.images %}<img src="{{ p.images[0] }}" alt="{{ p.name }}" loading="lazy">{% endif %}<span class="photo-match-badge similar">Похожий товар</span>{% if p.discount_percent %}<span class="profile-discount">−{{ p.discount_percent }}%</span>{% endif %}</div>
           <div class="photo-result-info"><h3>{{ p.name }}</h3><div class="photo-result-price">{{ '%.0f'|format(p.price) }} ₽{% if p.best_marketplace_price %}<s>{{ '%.0f'|format(p.best_marketplace_price) }} ₽</s>{% endif %}</div><span class="photo-result-category">{{ p.category.name if p.category else 'Техника' }}</span></div>
         </a>{% endfor %}
       </div>
     </section>
+    {% elif exact_results %}
+    {% else %}
+    <div class="profile-empty photo-no-analogs"><span>🔎</span><p>{% if analysis.predicted_category_name %}В категории «{{ analysis.predicted_category_name }}» подходящих аналогов сейчас нет.{% else %}Не удалось определить категорию товара.{% endif %} Попробуйте другое фото или воспользуйтесь поиском по названию.</p><a href="/search" class="btn btn-ghost">Перейти к поиску</a></div>
+    {% if related_categories %}
+    <section class="related-categories-block"><h2>Посмотрите ближайшие разделы</h2><div class="related-category-links">{% for c in related_categories %}<a href="{{ url_for('catalog', category=c.slug) }}" class="related-category-link"><span>▦</span>{{ c.name }} →</a>{% endfor %}</div></section>
     {% endif %}
-    {% if not exact and not similar %}<div class="profile-empty"><span>🔎</span><p>Похожих товаров не найдено. Попробуйте другое фото или воспользуйтесь поиском по названию.</p><a href="/search" class="btn btn-ghost">Вернуться к поиску</a></div>{% endif %}
+    {% endif %}
   {% else %}
     <div class="photo-search-tips">
       <div class="photo-tip"><span>1</span><div><b>Крупный предмет</b><p>Сфотографируйте технику целиком или выберите готовое фото товара.</p></div></div>
-      <div class="photo-tip"><span>2</span><div><b>Минимум лишнего</b><p>Обрежьте скриншот так, чтобы остался только товар — без текста и кнопок.</p></div></div>
+      <div class="photo-tip"><span>2</span><div><b>Можно скриншот</b><p>Сайт читает название, бренд, модель и артикул с изображения.</p></div></div>
       <div class="photo-tip"><span>3</span><div><b>Хороший свет</b><p>Без сильных бликов и размытия — так поиск найдёт больше совпадений.</p></div></div>
     </div>
   {% endif %}

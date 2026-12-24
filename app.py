@@ -21,11 +21,13 @@ from config import Config
 from models import (
     db, Category, Product, Lead, StockMovement,
     User, Favorite, CartItem, Order, OrderItem,
-    Review, Question, NewsPromo, ProductView
+    Review, Question, NewsPromo, ProductView, SearchEvent, SearchHistory
 )
-import photo_search
+import smart_search
+from collections import Counter
+from sqlalchemy import func, or_
 from PIL import Image, ImageOps, UnidentifiedImageError
-from flask_admin import Admin
+from flask_admin import Admin, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.theme import Bootstrap4Theme
 from wtforms import FloatField
@@ -90,7 +92,7 @@ GROUPS = [
 PLUMBING_BLACKLIST = ["чайник", "термопот", "блендер", "мясоруб", "утюг", "фен", "весы", "тостер", "аэрогрил", "вентилятор", "увлажнител", "соковыжим", "кофевар", "вафельниц", "эпилятор", "машинка для стрижки", "отпариват", "измельчител", "пылесос", "радиатор", "конвектор", "обогреват", "микроволнов", "духовой шкаф", "вытяжк", "посудомоеч", "стиральн", "холодильник"]
 
 LARGE_KEYWORDS = ["стиральн", "сушильн", "холодильник", "морозильн", "посудомоеч", "духовой шкаф", "вытяжк", "плита", "панель", "газовая панел"]
-SMALL_KEYWORDS = ["чайник", "утюг", "фен", "кухонные весы", "блендер", "мясорубк", "тостер", "аэрогрил", "вентилятор", "увлажнител", "весы", "соковыжималк", "кофеварк", "вафельниц", "термопот", "эпилятор", "машинка для стрижки", "отпариват", "измельчител"]
+SMALL_KEYWORDS = ["чайник", "утюг", "фен", "кухонные весы", "блендер", "мясорубк", "тостер", "аэрогрил", "вентилятор", "увлажнител", "весы", "соковыжималк", "кофеварк", "вафельниц", "термопот", "эпилятор", "машинка для стрижки", "отпариват", "измельчител", "пылесос"]
 WOMEN_KEYWORDS = ["фен", "фен-расчес", "стайлер", "выпрямител", "щипцы", "увлажнител", "отпариват", "эпилятор", "напольные весы"]
 MEN_KEYWORDS = ["машинка для стрижки", "триммер", "электробритв", "мясорубк", "колонк", "аэрогрил", "тепловая пушка"]
 
@@ -318,6 +320,113 @@ def merge_guest_data(user):
     db.session.commit()
 
 
+def subcategory_tiles_for_group(group_slug, products=None):
+    """Квадратные плитки подкатегорий: реальные категории товаров внутри выбранной группы."""
+    if not group_slug:
+        return []
+    products = Product.query.all() if products is None else products
+    cats = {}
+    for p in products:
+        if not p.category or not is_product_in_group(p, group_slug):
+            continue
+        cid = p.category.id
+        row = cats.setdefault(cid, {"id": cid, "slug": p.category.slug, "name": p.category.name, "count": 0, "image": ""})
+        row["count"] += 1
+        if not row["image"] and p.images:
+            row["image"] = p.images[0]
+    return sorted(cats.values(), key=lambda x: (-x["count"], x["name"]))
+
+
+def get_popular_queries(limit=6):
+    """Популярные текстовые запросы за 30 дней + начальный набор, пока статистики мало."""
+    since = datetime.utcnow() - timedelta(days=30)
+    rows = SearchEvent.query.filter(SearchEvent.mode == "text", SearchEvent.created_at >= since, SearchEvent.query_norm != "").all()
+    counts, display = Counter(), {}
+    for r in rows:
+        key = r.query_norm or smart_search.norm_text(r.query_text)
+        if len(key) < 2: continue
+        counts[key] += 1
+        display.setdefault(key, (r.query_text or key).strip().lower())
+    out = [display[k] for k, _ in counts.most_common(limit)]
+    for default in smart_search.DEFAULT_POPULAR:
+        if len(out) >= limit: break
+        if default not in out: out.append(default)
+    return out[:limit]
+
+
+def get_user_search_history(user, limit=10):
+    if not user:
+        return []
+    rows = SearchHistory.query.filter_by(user_id=user.id).order_by(SearchHistory.created_at.desc(), SearchHistory.id.desc()).limit(limit).all()
+    out, seen = [], set()
+    for r in rows:
+        key = r.query_norm or smart_search.norm_text(r.query_text)
+        text = (r.query_text or key).strip()
+        if len(text) < 2 or key in seen: continue
+        seen.add(key); out.append(text)
+        if len(out) >= limit: break
+    return out
+
+
+def record_text_search(query, total, shown_ids=None):
+    """Сохранить текст. поиск. Повтор того же запроса в течение 30 минут обновляет запись, а не раздувает статистику."""
+    text = (query or "").strip()[:300]
+    key = smart_search.norm_text(text)[:300]
+    if len(key) < 2: return None
+    try:
+        u = get_user(); gt = get_guest_token(); now = datetime.utcnow()
+        recent_q = SearchEvent.query.filter_by(mode="text", query_norm=key)
+        recent_q = recent_q.filter_by(user_id=u.id) if u else recent_q.filter_by(guest_token=gt)
+        recent = recent_q.order_by(SearchEvent.created_at.desc()).first()
+        if recent and recent.created_at and (now - recent.created_at) < timedelta(minutes=30):
+            recent.query_text = text; recent.found = total > 0; recent.result_count = total
+            recent.exact_count = total; recent.shown_product_ids = shown_ids or []; recent.created_at = now
+            event = recent
+        else:
+            event = SearchEvent(query_text=text, query_norm=key, mode="text", user_id=u.id if u else None,
+                                guest_token=gt, found=total > 0, result_count=total, exact_count=total,
+                                shown_product_ids=shown_ids or [], created_at=now)
+            db.session.add(event)
+        if u:
+            h = SearchHistory.query.filter_by(user_id=u.id, query_norm=key).first()
+            if h:
+                h.query_text = text; h.created_at = now
+            else:
+                db.session.add(SearchHistory(user_id=u.id, query_text=text, query_norm=key, created_at=now))
+            # личная история — последние 30 уникальных запросов
+            old_rows = SearchHistory.query.filter_by(user_id=u.id).order_by(SearchHistory.created_at.desc()).offset(30).all()
+            for old in old_rows: db.session.delete(old)
+        db.session.commit(); return event
+    except Exception:
+        db.session.rollback(); return None
+
+
+def record_photo_search(analysis, main_product, shown_ids, exact_count, thumb_bytes):
+    """Сохранить фото-поиск для админского спроса, даже если товар не найден."""
+    try:
+        u = get_user(); gt = get_guest_token()
+        if exact_count and main_product:
+            title = main_product.name
+        else:
+            title = analysis.get("recognized_title") or ""
+            if not title and analysis.get("predicted_category_name"):
+                title = "Поиск по фото: " + analysis["predicted_category_name"] + " (точный товар не найден)"
+        title = title[:320]
+        event = SearchEvent(
+            query_text=(analysis.get("ocr_text") or "Поиск по фотографии")[:4000],
+            query_norm=(smart_search.norm_text(analysis.get("ocr_text") or "") or "")[:300],
+            mode="photo", user_id=u.id if u else None, guest_token=gt,
+            recognized_title=title, brand=((main_product.brand if (main_product and exact_count) else analysis.get("brand")) or "")[:120],
+            model=(analysis.get("model") or "")[:120], category_id=analysis.get("predicted_category_id"),
+            category_name=(analysis.get("predicted_category_name") or "")[:160], found=bool(exact_count),
+            exact_count=int(exact_count or 0), result_count=len(shown_ids or []), shown_product_ids=shown_ids or [],
+            ocr_text=(analysis.get("ocr_text") or "")[:8000], thumbnail=thumb_bytes, created_at=datetime.utcnow(),
+        )
+        db.session.add(event); db.session.commit(); return event
+    except Exception:
+        db.session.rollback(); return None
+
+
 def send_telegram(text, reply_markup=None):
     token = os.environ.get("TELEGRAM_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -519,8 +628,14 @@ def index():
         {"eyebrow": "Уценённая техника", "title": "Цены ниже Ozon и Wildberries на 15–30%", "text": "Проверенная техника с небольшими дефектами. Оплата при получении и проверке.", "link": "/catalog?sort=discount", "action": "Смотреть скидки", "theme": "orange"},
         {"eyebrow": "Гарантия лучшей цены", "title": "Нашли дешевле? Отнимем ещё 10%", "text": "Покажите ссылку на товар в наличии до покупки. Скидка — не более −30% от рыночной цены.", "link": "/warranty", "action": "Условия гарантии", "theme": "dark"},
         {"eyebrow": "Доставка и оплата", "title": "Бесплатная доставка по Ставрополю", "text": "Крупногабаритную технику привезём до двери. Проверьте товар до оплаты.", "link": "/contacts", "action": "Как получить заказ", "theme": "green"},
-        {"eyebrow": "Клуб покупателя", "title": "Регистрируйтесь — получайте промокоды и новости акций", "text": "Персональные предложения, история покупок и быстрый доступ к избранному.", "link": "/register" if not get_user() else "/account", "action": "Зарегистрироваться" if not get_user() else "Личный кабинет", "theme": "blue"},
     ]
+    if not get_user():
+        banners.append({
+            "eyebrow": "Клуб «Уценка Плюс»", "title": "Зарегистрируйся, чтобы получать промокоды, новости об акциях и скидках",
+            "text": "Личный кабинет, любимые товары, история заказов и персональные предложения — в одном месте.",
+            "link": "/register", "action": "Зарегистрироваться", "theme": "registration", "kind": "registration",
+            "secondary_link": "/login", "secondary_label": "У меня уже есть аккаунт",
+        })
     return render_template("index.html", products=products, ratings=ratings, promos=promos, banners=banners)
 
 @app.route("/catalog")
@@ -549,9 +664,11 @@ def catalog():
     elif sort == "discount": products.sort(key=lambda p: p.discount_percent or 0, reverse=True)
     else: products.sort(key=lambda p: relevance_score(p, ratings.get(p.id)), reverse=True)
     active_group = next((g for g in GROUPS if g["slug"] == group), None)
+    subcategory_tiles = subcategory_tiles_for_group(group) if active_group and group != "electronics" else []
     return render_template("catalog.html", products=products, categories=Category.query.order_by(Category.name).all(),
         brands=sorted({b[0] for b in db.session.query(Product.brand).distinct().all() if b[0]}),
         ratings=ratings, active_group=active_group, active_sub=sub, sub_list=active_group["sub"] if active_group else [],
+        subcategory_tiles=subcategory_tiles,
         filters={"q": q, "category": cat, "group": group, "sub": sub, "brand": brand, "price_min": price_min or "", "price_max": price_max or "", "sort": sort})
 
 def _public_product_characteristics(characteristics):
@@ -600,16 +717,16 @@ def news_page():
 
 @app.route("/search")
 def search_hub():
-    """Компактная страница поиска: строка поиска, фото-поиск и иконки категорий."""
-    popular = ["утюг", "чайник", "холодильник", "пылесос", "фен", "мультиварка"]
-    return render_template("search.html", popular=popular)
+    """Живой поиск: история, популярные запросы и иконки категорий."""
+    return render_template("search.html", popular=get_popular_queries(),
+                           search_history=get_user_search_history(get_user()))
 
 
 @app.route("/photo-search", methods=["GET", "POST"])
 def photo_search_page():
-    """Найти товары по загруженному фото. Файл обрабатывается в памяти и не хранится."""
+    """Умный поиск: OCR текста + CLIP-визуал, только та же категория аналогов. Файл на диск не сохраняем."""
     if request.method == "GET":
-        return render_template("photo_search.html", results=[], preview="", error="")
+        return render_template("photo_search.html", preview="", error="", analysis=None, exact_results=[], similar_results=[], related_categories=[])
     f = request.files.get("photo")
     if not f or not f.filename:
         flash("Выберите фотографию товара", "err")
@@ -620,24 +737,73 @@ def photo_search_page():
             raise ValueError("Пустой файл")
         if len(data) > app.config.get("MAX_CONTENT_LENGTH", 8 * 1024 * 1024):
             raise ValueError("Файл больше 8 МБ")
-        img = Image.open(io.BytesIO(data))
-        img.load()
-        preview = photo_search.thumbnail_data_uri(img)
-        hits = photo_search.search(img, limit=24)
-        ids = [h["product_id"] for h in hits]
-        products = {p.id: p for p in Product.query.filter(Product.id.in_(ids)).all()} if ids else {}
-        results = []
-        for h in hits:
-            p = products.get(h["product_id"])
-            if p:
-                results.append({"product": p, "exact": h["exact"], "score": h["score"], "distance": h["distance"]})
-        return render_template("photo_search.html", results=results, preview=preview, error="")
+        img = Image.open(io.BytesIO(data)); img.load()
+        thumb_bytes, preview = smart_search.thumbnail(img)
+        analysis = smart_search.search_image(data, db_path=get_db_path(), limit=24)
+        exact_ids = [int(x["product_id"]) for x in analysis.get("exact", [])]
+        similar_ids = [int(x["product_id"]) for x in analysis.get("similar", [])]
+        all_ids = list(dict.fromkeys(exact_ids + similar_ids))
+        products = {p.id: p for p in Product.query.filter(Product.id.in_(all_ids)).all()} if all_ids else {}
+        exact_results = []
+        for h in analysis.get("exact", []):
+            p = products.get(int(h["product_id"]))
+            if p: exact_results.append({"product": p, "score": h.get("score", 100), "method": h.get("method", "")})
+        similar_results = []
+        for h in analysis.get("similar", []):
+            p = products.get(int(h["product_id"]))
+            if p: similar_results.append({"product": p, "score": round(float(h.get("score", 0)) * 100, 1)})
+        shown_ids = exact_ids + similar_ids
+        main_product = exact_results[0]["product"] if exact_results else (similar_results[0]["product"] if similar_results else None)
+        record_photo_search(analysis, main_product, shown_ids, len(exact_results), thumb_bytes)
+        # Связанные категории для случая, когда аналогов в искомой категории нет.
+        related_categories = []
+        for name in analysis.get("related_category_names", []):
+            c = Category.query.filter_by(name=name).first()
+            if c: related_categories.append(c)
+        return render_template("photo_search.html", preview=preview, error="", analysis=analysis,
+                               exact_results=exact_results, similar_results=similar_results,
+                               related_categories=related_categories)
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         flash("Не удалось распознать изображение. Загрузите JPG, PNG или WEBP до 8 МБ.", "err")
-        return render_template("photo_search.html", results=[], preview="", error=str(exc))
+        return render_template("photo_search.html", preview="", error=str(exc), analysis=None, exact_results=[], similar_results=[], related_categories=[])
     except Exception:
         flash("Не удалось обработать фото. Попробуйте другое изображение.", "err")
-        return render_template("photo_search.html", results=[], preview="", error="Ошибка обработки")
+        return render_template("photo_search.html", preview="", error="Ошибка обработки", analysis=None, exact_results=[], similar_results=[], related_categories=[])
+
+
+@app.route("/api/search/live")
+def api_search_live():
+    """Живые результаты с 2 букв + подсказки только «названия товаров» и «бренды»."""
+    q = (request.args.get("q") or "").strip()
+    result = smart_search.live_text_search(q, smart_search.get_catalog(get_db_path()), limit=24)
+    ids = [int(x) for x in result["product_ids"]]
+    by_id = {p.id: p for p in Product.query.filter(Product.id.in_(ids)).all()} if ids else {}
+    ordered = [by_id[i] for i in ids if i in by_id]
+    html_out = render_template("_live_results.html", products=ordered, ratings=get_ratings_map(), total=result["total"], query=q) if len(smart_search.norm_text(q)) >= 2 else ""
+    return jsonify({"ok": True, "query": q, "total": result["total"], "shown": len(ordered), "product_ids": ids,
+                    "suggestions": result["suggestions"], "html": html_out,
+                    "catalog_url": "/catalog?" + urllib.parse.urlencode({"q": q})})
+
+
+@app.route("/api/search/record", methods=["POST"])
+def api_search_record():
+    """Записать итоговый текстовый запрос после паузы в вода — для истории, популярных и спроса."""
+    data = request.get_json(silent=True) or {}
+    q = (data.get("q") or "").strip()
+    if len(smart_search.norm_text(q)) < 2:
+        return jsonify({"ok": False}), 400
+    result = smart_search.live_text_search(q, smart_search.get_catalog(get_db_path()), limit=24)
+    record_text_search(q, result["total"], result["product_ids"])
+    return jsonify({"ok": True, "total": result["total"]})
+
+
+@app.route("/api/search/history/clear", methods=["POST"])
+def api_search_history_clear():
+    u = get_user()
+    if u:
+        SearchHistory.query.filter_by(user_id=u.id).delete(synchronize_session=False)
+        db.session.commit()
+    return jsonify({"ok": True})
 
 
 @app.route("/contacts")
@@ -982,9 +1148,64 @@ class ProductAdminView(ProtectedModelView):
         'source_url': 'Ссылка на источник', 'created_at': 'Создан',
     }
 
+
+class SearchDemandView(BaseView):
+    """Админ-раздел «Спрос покупателей»: все поиски, фото, клиенты и что нашли/не нашли."""
+    def is_accessible(self):
+        return check_admin()
+
+    def inaccessible_callback(self, name, **kwargs):
+        return Response("Auth required", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
+
+    @expose("/")
+    def index(self):
+        if not check_admin():
+            return Response("Auth required", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
+        mode = (request.args.get("mode") or "").strip()
+        status = (request.args.get("status") or "").strip()
+        q = (request.args.get("q") or "").strip()
+        query = SearchEvent.query
+        if mode in ("text", "photo"): query = query.filter(SearchEvent.mode == mode)
+        if status == "found": query = query.filter(SearchEvent.found.is_(True))
+        elif status == "not_found": query = query.filter(SearchEvent.found.is_(False))
+        if q:
+            like = f"%{q}%"
+            query = query.filter(or_(SearchEvent.query_text.ilike(like), SearchEvent.recognized_title.ilike(like),
+                                     SearchEvent.brand.ilike(like), SearchEvent.model.ilike(like),
+                                     SearchEvent.category_name.ilike(like)))
+        events = query.order_by(SearchEvent.created_at.desc(), SearchEvent.id.desc()).limit(500).all()
+        total = SearchEvent.query.count()
+        not_found = SearchEvent.query.filter(SearchEvent.found.is_(False)).count()
+        photo_count = SearchEvent.query.filter(SearchEvent.mode == "photo").count()
+        today = datetime.utcnow().date()
+        today_count = SearchEvent.query.filter(SearchEvent.created_at >= datetime.combine(today, datetime.min.time())).count()
+        # Топ запросов, которые чаще всего не нашли товар.
+        miss_rows = SearchEvent.query.filter(SearchEvent.found.is_(False)).order_by(SearchEvent.created_at.desc()).limit(2000).all()
+        misses = Counter()
+        for e in miss_rows:
+            label = (e.recognized_title or e.query_text or "").strip()
+            if e.mode == "photo": label = e.category_name or e.model or e.brand or "Фото без точного совпадения"
+            if label: misses[label[:120]] += 1
+        top_misses = misses.most_common(8)
+        return render_template("admin_search_demand.html", events=events, total=total, not_found=not_found,
+                               photo_count=photo_count, today_count=today_count, top_misses=top_misses,
+                               f_mode=mode, f_status=status, f_q=q)
+
+
 admin = Admin(app, name="Уценка Плюс — админка", theme=Bootstrap4Theme())
 for model in [Category, Product, Lead, StockMovement, User, Review, Question, Order, OrderItem, NewsPromo, Favorite, CartItem]:
     admin.add_view(ProductAdminView(model, db.session) if model is Product else ProtectedModelView(model, db.session))
+admin.add_view(SearchDemandView(name="Спрос покупателей", endpoint="search_demand"))
+
+
+@app.route("/admin-search-demand/thumbnail/<int:eid>")
+def search_demand_thumbnail(eid):
+    if not check_admin():
+        return Response("Auth required", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
+    e = db.session.get(SearchEvent, eid)
+    if not e or not e.thumbnail:
+        return Response(status=404)
+    return Response(e.thumbnail, mimetype="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 @app.before_request
 def _ensure_tables():

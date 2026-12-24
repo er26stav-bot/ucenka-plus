@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Спрос покупателей — Уценка Плюс</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f1f5f9;color:#0f172a;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+a{color:#c2410c} .wrap{max-width:1280px;margin:0 auto;padding:20px 16px 50px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.top h1{margin:0;font-size:27px;letter-spacing:-.03em} .top a{font-weight:700;text-decoration:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:13px}
+.stat{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px 16px;box-shadow:0 4px 16px rgba(15,23,42,.04)}
+.stat span{display:block;color:#64748b;font-size:12px} .stat b{display:block;font-size:26px;margin-top:2px}
+.panel{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px 16px;margin-bottom:13px}
+.panel h2{margin:0 0 9px;font-size:16px} .misses{display:flex;flex-wrap:wrap;gap:7px}
+.misses span{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:999px;padding:4px 9px;font-size:12px}
+.filters{display:flex;align-items:end;flex-wrap:wrap;gap:9px}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#64748b;font-weight:600}
+.filters select,.filters input{min-width:150px;height:36px;border:1px solid #cbd5e1;border-radius:9px;padding:0 9px;background:#fff;font:inherit;color:#0f172a}
+.filters input{min-width:220px}.filters button{height:36px;border:0;border-radius:9px;background:#ff6b00;color:#fff;padding:0 17px;font:inherit;font-weight:700;cursor:pointer}
+.events{display:flex;flex-direction:column;gap:9px}
+.event{display:grid;grid-template-columns:92px minmax(0,1fr) 240px;gap:13px;background:#fff;border:1px solid #e2e8f0;border-radius:15px;padding:12px;align-items:start}
+.thumb{width:92px;height:92px;border-radius:11px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:#94a3b8;font-size:25px}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.badges{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px}.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:750}
+.badge.photo{background:#e0e7ff;color:#3730a3}.badge.text{background:#e0f2fe;color:#075985}.badge.found{background:#dcfce7;color:#166534}.badge.miss{background:#fee2e2;color:#991b1b}
+.event h3{margin:1px 0 4px;font-size:15px;overflow-wrap:anywhere}.event p{margin:2px 0;color:#475569;overflow-wrap:anywhere;font-size:13px}
+.event .label{color:#64748b;font-weight:600}.mono{font-family:Consolas,monospace;background:#f1f5f9;border-radius:5px;padding:1px 4px;font-size:12px}
+.buyer{font-size:13px;line-height:1.5}.buyer b{display:block;margin-bottom:2px}.buyer small{color:#64748b;font-size:11px}
+details{margin-top:4px}summary{cursor:pointer;color:#9a3412;font-size:12px;font-weight:600}details p{white-space:pre-wrap;background:#f8fafc;border-radius:8px;padding:7px 9px;max-height:180px;overflow:auto}
+.empty{padding:30px;text-align:center;color:#64748b;background:#fff;border-radius:15px}
+@media(max-width:780px){.stats{grid-template-columns:repeat(2,1fr)}.event{grid-template-columns:72px minmax(0,1fr)}.thumb{width:72px;height:72px}.buyer{grid-column:1/-1}.filters input{min-width:100%;flex:1}.filters label{flex:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><h1>Спрос покупателей</h1><div>Все текстовые и фото-поиски: что искали, что нашли и кто искал</div></div><a href="/admin/">← В админку</a></div>
+  <div class="stats">
+    <div class="stat"><span>Всего поисков</span><b>{{ total }}</b></div>
+    <div class="stat"><span>Товар не найден</span><b>{{ not_found }}</b></div>
+    <div class="stat"><span>Поисков по фото</span><b>{{ photo_count }}</b></div>
+    <div class="stat"><span>Сегодня</span><b>{{ today_count }}</b></div>
+  </div>
+  {% if top_misses %}
+  <div class="panel"><h2>Чаще всего искали, но не нашли</h2><div class="misses">{% for label,count in top_misses %}<span>{{ label }} — {{ count }}</span>{% endfor %}</div></div>
+  {% endif %}
+  <form class="panel filters" method="get" action="/admin/search_demand/">
+    <label>Тип поиска<select name="mode"><option value="">Все</option><option value="text" {% if f_mode=='text' %}selected{% endif %}>Текстовый</option><option value="photo" {% if f_mode=='photo' %}selected{% endif %}>По фото</option></select></label>
+    <label>Результат<select name="status"><option value="">Любой</option><option value="found" {% if f_status=='found' %}selected{% endif %}>Найдено</option><option value="not_found" {% if f_status=='not_found' %}selected{% endif %}>Не найдено</option></select></label>
+    <label>Поиск по записям<input type="search" name="q" value="{{ f_q }}" placeholder="запрос, товар, модель, бренд"></label>
+    <button type="submit">Показать</button><a href="/admin/search_demand/">Сбросить</a>
+  </form>
+  <div class="events">
+  {% for e in events %}
+    <article class="event">
+      <div class="thumb">{% if e.thumbnail %}<a href="/admin-search-demand/thumbnail/{{ e.id }}" target="_blank" rel="noopener"><img src="/admin-search-demand/thumbnail/{{ e.id }}" alt="Фото запроса" loading="lazy"></a>{% else %}<span aria-hidden="true">{{ '🔎' if e.mode == 'text' else '🖼️' }}</span>{% endif %}</div>
+      <div>
+        <div class="badges"><span class="badge {{ e.mode }}">{{ 'По фото' if e.mode == 'photo' else 'Текст' }}</span><span class="badge {{ 'found' if e.found else 'miss' }}">{{ 'Найдено: ' ~ e.exact_count if e.found else 'Не найдено' }}</span>{% if e.category_name %}<span class="badge" style="background:#f1f5f9;color:#334155">{{ e.category_name }}</span>{% endif %}</div>
+        <h3>{% if e.mode == 'photo' %}{{ e.recognized_title or e.query_text[:150] or 'Поиск по фотографии' }}{% else %}{{ e.query_text }}{% endif %}</h3>
+        {% if e.brand or e.model %}<p><span class="label">Распознано:</span> {{ e.brand }}{% if e.model %} · модель <span class="mono">{{ e.model }}</span>{% endif %}</p>{% endif %}
+        {% if e.mode == 'text' %}<p><span class="label">Результат:</span> {{ 'найдено товаров: ' ~ e.result_count if e.found else 'ничего не найдено' }}</p>{% endif %}
+        {% if e.mode == 'photo' and e.shown_product_ids %}<p><span class="label">Показанные товары:</span> {% for pid in e.shown_product_ids[:8] %}<a href="/product/{{ pid }}" target="_blank" rel="noopener">№{{ pid }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if e.shown_product_ids|length > 8 %} и ещё {{ e.shown_product_ids|length - 8 }}{% endif %}</p>{% endif %}
+        {% if e.ocr_text %}<details><summary>Распознанный текст и детали</summary><p>{{ e.ocr_text }}</p></details>{% endif %}
+      </div>
+      <div class="buyer">
+        <b>Кто искал</b>
+        {% if e.user %}<div>{{ e.user.name or 'Покупатель' }}</div>{% if e.user.phone %}<div><a href="tel:{{ e.user.phone }}">{{ e.user.phone }}</a></div>{% endif %}{% if e.user.email %}<div><a href="mailto:{{ e.user.email }}">{{ e.user.email }}</a></div>{% endif %}
+        {% else %}<div>Гость</div><small>без контактов</small>{% endif %}
+        <small>{{ e.created_at.strftime('%d.%m.%Y %H:%M') if e.created_at else '' }} UTC</small>
+      </div>
+    </article>
+  {% else %}<div class="empty">По выбранному фильтру записей пока нет.</div>{% endfor %}
+  </div>
+</div>
+</body>
+</html>

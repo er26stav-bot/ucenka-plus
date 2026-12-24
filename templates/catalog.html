@@ -24,11 +24,21 @@
         <span>Фильтры</span>
       </button>
     </div>
-    {% if active_group %}
-      <div class="sub-chips">
-        <a href="/catalog?group={{ active_group.slug }}" class="sub-chip {% if not active_sub %}active{% endif %}">Все в «{{ active_group.name }}»</a>
-        {% for s_slug, s_name, _ in sub_list %}<a href="/catalog?group={{ active_group.slug }}&sub={{ s_slug }}" class="sub-chip {% if active_sub == s_slug %}active{% endif %}">{{ s_name }}</a>{% endfor %}
-      </div>
+    {% if active_group and subcategory_tiles %}
+    <nav class="subcategory-strip" aria-label="Подкатегории — {{ active_group.name }}">
+      {% if active_group.slug != 'all' %}
+      <a href="/catalog?group={{ active_group.slug }}" class="subcategory-tile subcategory-tile-all {% if not filters.category and not filters.sub and not filters.q and not filters.brand %}active{% endif %}">
+        <span class="subcategory-thumb"><span class="subcategory-all-icon" aria-hidden="true">▦</span></span>
+        <span class="subcategory-name">Все товары</span>
+      </a>
+      {% endif %}
+      {% for s in subcategory_tiles %}
+      <a href="{{ url_for('catalog', group=active_group.slug, category=s.slug) }}" class="subcategory-tile {% if filters.category == s.slug %}active{% endif %}" title="{{ s.name }} — {{ s.count }} товаров">
+        <span class="subcategory-thumb">{% if s.image %}<img src="{{ s.image }}" alt="{{ s.name }}" loading="eager" decoding="async" referrerpolicy="no-referrer">{% endif %}<span class="subcategory-count">{{ s.count }}</span></span>
+        <span class="subcategory-name">{{ s.name }}</span>
+      </a>
+      {% endfor %}
+    </nav>
     {% endif %}
     {% if not products %}<p class="empty">Ничего не найдено.</p>{% else %}
     <div class="product-grid">

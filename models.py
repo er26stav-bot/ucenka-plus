@@ -167,3 +167,37 @@ class NewsPromo(db.Model):
     image_url = db.Column(db.String(500), default="")
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class SearchEvent(db.Model):
+    """История поисков и спрос покупателей: текстовые запросы и поиск по фото."""
+    id = db.Column(db.Integer, primary_key=True)
+    query_text = db.Column(db.Text, default="")
+    query_norm = db.Column(db.String(300), default="", index=True)
+    mode = db.Column(db.String(16), default="text", index=True)  # text / photo
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
+    guest_token = db.Column(db.String(80), nullable=True, index=True)
+    recognized_title = db.Column(db.String(320), default="")
+    brand = db.Column(db.String(120), default="")
+    model = db.Column(db.String(120), default="")
+    category_id = db.Column(db.Integer, db.ForeignKey("category.id"), nullable=True)
+    category_name = db.Column(db.String(160), default="")
+    found = db.Column(db.Boolean, default=False, index=True)
+    exact_count = db.Column(db.Integer, default=0)
+    result_count = db.Column(db.Integer, default=0)
+    shown_product_ids = db.Column(db.JSON)
+    ocr_text = db.Column(db.Text, default="")
+    thumbnail = db.Column(db.LargeBinary, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    user = db.relationship("User")
+    category = db.relationship("Category")
+
+
+class SearchHistory(db.Model):
+    """Личная история поиска зарегистрированного пользователя (её можно очистить отдельно от спроса для админки)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    query_text = db.Column(db.String(300), nullable=False)
+    query_norm = db.Column(db.String(300), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    user = db.relationship("User")

@@ -3,38 +3,23 @@
 <section class="home-banner-carousel container" aria-label="Акции и предложения">
   <div class="home-banner-viewport" id="home-banners" tabindex="0" aria-label="Промобаннеры — листайте">
     {% for b in banners %}
-    <article class="home-banner theme-{{ b.theme }}">
+    <article class="home-banner theme-{{ b.theme }}{% if b.kind %} home-banner-{{ b.kind }}{% endif %}">
       <div class="home-banner-copy">
         <span class="home-banner-eyebrow">{{ b.eyebrow }}</span>
         <h2>{{ b.title }}</h2>
         <p>{{ b.text }}</p>
-        <a href="{{ b.link }}" class="home-banner-link">{{ b.action }} <span aria-hidden="true">→</span></a>
       </div>
-      <div class="home-banner-art" aria-hidden="true"><span>{{ ['%','−30%','−10%','+','₽'][loop.index0 % 5] }}</span></div>
+      <div class="home-banner-actions">
+        <a href="{{ b.link }}" class="home-banner-link">{{ b.action }} <span aria-hidden="true">→</span></a>
+        {% if b.secondary_link %}<a href="{{ b.secondary_link }}" class="home-banner-secondary">{{ b.secondary_label }}</a>{% endif %}
+      </div>
+      <div class="home-banner-art" aria-hidden="true"><span>{{ '%' if b.theme == 'orange' else ('−30%' if b.theme == 'dark' else ('−10%' if b.theme == 'green' else ('+' if b.theme == 'registration' else '₽'))) }}</span></div>
     </article>
     {% endfor %}
   </div>
   <div class="home-banner-dots" id="home-banner-dots" aria-hidden="true"></div>
 </section>
-{% if not current_user %}
-<section class="registration-cta container" aria-label="Регистрация покупателя">
-  <div class="registration-cta-icon" aria-hidden="true">🎁</div>
-  <div class="registration-cta-copy">
-    <span class="registration-cta-eyebrow">КЛУБ «УЦЕНКА ПЛЮС»</span>
-    <h2>Зарегистрируйся, чтобы получать промокоды, новости об акциях и скидках</h2>
-    <p>Личный кабинет, любимые товары, история заказов и персональные предложения — в одном месте.</p>
-  </div>
-  <div class="registration-cta-actions"><a href="/register" class="btn btn-primary">Зарегистрироваться</a><a href="/login" class="registration-cta-link">У меня уже есть аккаунт</a></div>
-</section>
-{% else %}
-<section class="registration-cta container registration-cta-logged" aria-label="Личный кабинет">
-  <div class="registration-cta-icon" aria-hidden="true">{% if avatar_url %}<img src="{{ avatar_url }}" alt="">{% else %}👤{% endif %}</div>
-  <div class="registration-cta-copy"><span class="registration-cta-eyebrow">С ВОЗВРАЩЕНИЕМ</span><h2>{{ current_user.name or 'Покупатель' }}, ваши промокоды и акции уже в личном кабинете</h2><p>Смотрите недавно просмотренные товары, рекомендации и бонусный баланс.</p></div>
-  <div class="registration-cta-actions"><a href="/account" class="btn btn-primary">Открыть профиль</a><a href="/bonuses" class="registration-cta-link">Мои бонусы и акции</a></div>
-</section>
-{% endif %}
 <section class="hero"><div class="container">
-  <div class="hero-badge">ДИСКОНТ-МАГАЗИН • СТАВРОПОЛЬ</div>
   <h1>Уценённая техника — <span>цены на 15–30% ниже</span> Ozon и Wildberries</h1>
   <p>{{ SLOGAN }} Оплата при получении и проверке.</p>
   <div class="price-match-hero">🔥 Нашли дешевле? Покажите до покупки — отнимем <span class="badge10">10%</span> (не более −30% от рынка).</div>
@@ -42,7 +27,8 @@
 </div></section>
 
 
-<section class="container all-products-section">
+<div class="container home-live-results" id="home-live-results" hidden></div>
+<section class="container all-products-section" id="home-products-section">
   <h2>Все товары <span class="count">({{ products|length }})</span></h2>
   <div class="product-grid">
     {% for p in products %}
@@ -58,7 +44,7 @@
           <a href="/product/{{ p.id }}"><h3>{{ p.name }}</h3></a>
           <div class="stars-row">
             {% if r and r.count %}<span class="stars gold">★★★★★</span> <span class="rating-num">{{ r.avg }} ({{ r.count }})</span>
-            {% else %}<span class="stars grey">☆☆☆☆☆</span> <span class="rating-num">Пока отзывов нет</span>{% endif %}
+            {% else %}<span class="rating-num live-no-reviews">Новинка каталога</span>{% endif %}
           </div>
           <div class="price-row"><span class="price">{{ '%.0f'|format(p.price) }} ₽</span>{% if p.best_marketplace_price %}<span class="price-old">{{ '%.0f'|format(p.best_marketplace_price) }} ₽</span>{% endif %}</div>
           <div class="stock">{% if p.quantity > 0 %}В наличии: {{ p.quantity }} шт.{% else %}Нет в наличии{% endif %}</div>
